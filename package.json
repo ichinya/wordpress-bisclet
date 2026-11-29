@@ -1,0 +1,13 @@
+{
+  "name": "wordpress-bisclet",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "test:php": "php tests/wp-integration.php",
+    "size": "node tests/size.cjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.0"
+  }
+}

@@ -1,0 +1,191 @@
+const { test, expect } = require('@playwright/test');
+const url = 'http://127.0.0.1:9087';
+async function visit(page, options = {}) {
+    const calls = [];
+    await page.route('https://mc.yandex.ru/**', async route => {
+        calls.push(route.request().url());
+        if (options.loader) return options.loader(route);
+        await route.fulfill({ contentType: 'text/javascript', body: 'window.metricCommands=[];window.ym=function(){window.metricCommands.push(Array.from(arguments));};' });
+    });
+    if (options.before) await page.addInitScript(options.before);
+    await page.goto(url + (options.query || ''));
+    await page.waitForFunction(() => !!window.Bisclet);
+    await page.evaluate(() => {
+        window.adsStarts = 0; window.adsStops = 0;
+        Bisclet.registerAdapter('ads', { start() { window.adsStarts++; }, stop() { window.adsStops++; return false; } });
+    });
+    return calls;
+}
+async function allowAnalytics(page) {
+    await page.getByRole('button', { name: 'Настроить', exact: true }).click();
+    await page.locator('[data-bisclet-category=analytics]').check();
+    await page.getByRole('button', { name: 'Сохранить выбор', exact: true }).click();
+}
+test('new visit, close, scroll, refusal and navigation never load services', async ({ page }) => {
+    const calls = await visit(page);
+    await expect(page.locator('#bisclet')).toBeVisible();
+    await page.screenshot({ path: 'test-results/banner-desktop.png', fullPage: true });
+    expect(calls).toHaveLength(0);
+    await page.getByRole('button', { name: 'Закрыть настройки' }).click();
+    await page.mouse.wheel(0, 500);
+    expect(await page.evaluate(() => Bisclet.getState().categories.analytics)).toBe(false);
+    await page.getByRole('button', { name: 'Настройки cookie', exact: true }).click();
+    await page.getByRole('button', { name: 'Только необходимые', exact: true }).click();
+    await expect(page.locator('#bisclet')).toBeHidden();
+    await page.getByRole('link', { name: 'Другая страница' }).click();
+    await expect(page.locator('#bisclet')).toBeHidden();
+    expect(calls).toHaveLength(0);
+});
+test('partial permission waits for journal, loads once and persists', async ({ page }) => {
+    const calls = await visit(page);
+    let release;
+    await page.route('**/decision', route => new Promise(resolve => { release = async () => { await route.continue(); resolve(); }; }));
+    await allowAnalytics(page);
+    await expect(page.locator('.bisclet-status')).toContainText('Сохраняем');
+    expect(calls).toHaveLength(0);
+    await expect.poll(() => typeof release).toBe('function'); await release();
+    await expect.poll(() => calls.length).toBe(1);
+    expect(await page.evaluate(() => adsStarts)).toBe(0);
+    const commands = await page.evaluate(() => metricCommands);
+    expect(commands[0][1]).toBe('init'); expect(commands[0][2].disableYtm).toBe(true); expect(commands[0][2].webvisor).toBe(false);
+    await page.unroute('**/decision');
+    await page.reload(); await page.waitForFunction(() => !!window.Bisclet);
+    await expect.poll(() => calls.length).toBe(2);
+    await expect(page.locator('#bisclet')).toBeHidden();
+});
+test('offline grant stays blocked; offline refusal persists immediately and retries at most twice', async ({ page }) => {
+    await page.clock.install();
+    let attempts = 0;
+    const calls = await visit(page);
+    await page.route('**/decision', route => { attempts++; return route.fulfill({ status: 503, body: '{}' }); });
+    await page.getByRole('button', { name: 'Разрешить все', exact: true }).click();
+    await expect(page.locator('.bisclet-status')).toContainText('Новое разрешение не применено');
+    expect(calls).toHaveLength(0); expect(await page.evaluate(() => adsStarts)).toBe(0);
+    await page.getByRole('button', { name: 'Только необходимые', exact: true }).click();
+    await expect(page.locator('.bisclet-status')).toContainText('Отказ действует');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bisclet-test')));
+    expect(saved.categories).toEqual({ necessary: true, analytics: false, marketing: false });
+    await page.clock.fastForward(5001);
+    await expect.poll(() => attempts).toBe(3);
+    await page.clock.fastForward(5001); await expect.poll(() => attempts).toBe(4);
+    await page.clock.fastForward(15000); expect(attempts).toBe(4);
+    await page.reload(); await expect(page.locator('#bisclet')).toBeHidden(); expect(calls).toHaveLength(0);
+});
+for (const bad of ['broken', 'expired', 'unknown-revision', 'string-boolean', 'unacknowledged']) {
+    test(`invalid stored decision is blocked: ${bad}`, async ({ page }) => {
+        await page.addInitScript(kind => {
+            const saved = { schema: 1, consent_id: '11111111-1111-4111-8111-111111111111', event_id: '22222222-2222-4222-8222-222222222222', revision: 'a'.repeat(64), consent_revision: 'b'.repeat(64), expires_at: Math.floor(Date.now() / 1000) + 1000, recorded: true, categories: { necessary: true, analytics: true, marketing: false } };
+            if (kind === 'expired') saved.expires_at = 1;
+            if (kind === 'unknown-revision') saved.consent_revision = 'c'.repeat(64);
+            if (kind === 'string-boolean') saved.categories.analytics = 'true';
+            if (kind === 'unacknowledged') saved.recorded = false;
+            localStorage.setItem('bisclet-test', kind === 'broken' ? '{' : JSON.stringify(saved));
+        }, bad);
+        const calls = await visit(page); await expect(page.locator('#bisclet')).toBeVisible(); expect(calls).toHaveLength(0);
+    });
+}
+test('revocation clears accessible Metrica storage, calls destruct and reloads blocked', async ({ page }) => {
+    const calls = await visit(page);
+    await allowAnalytics(page); await expect.poll(() => calls.length).toBe(1);
+    await page.evaluate(() => { document.cookie = '_ym_uid=123; path=/'; localStorage.setItem('_ym_uid', '123'); });
+    await page.getByRole('button', { name: 'Настройки cookie', exact: true }).click();
+    await page.getByRole('button', { name: 'Отозвать разрешение', exact: true }).click();
+    await page.waitForEvent('load'); await page.waitForFunction(() => !!window.Bisclet);
+    expect(await page.evaluate(() => Bisclet.getState().categories.analytics)).toBe(false);
+    expect(await page.evaluate(() => localStorage.getItem('_ym_uid'))).toBeNull();
+    expect(await page.evaluate(() => document.cookie)).not.toContain('_ym_uid'); expect(calls).toHaveLength(1);
+});
+test('revoke during delayed tag download never initializes the counter', async ({ page }) => {
+    let pending;
+    const calls = await visit(page, { loader: route => new Promise(resolve => { pending = async () => { await route.fulfill({ contentType: 'text/javascript', body: 'window.lateLoaded=true;' }).catch(() => {}); resolve(); }; }) });
+    await allowAnalytics(page); await expect.poll(() => calls.length).toBe(1);
+    await page.evaluate(() => Bisclet.revoke());
+    await pending(); await page.waitForLoadState('load');
+    await expect.poll(async () => page.evaluate(() => Bisclet.getState().categories.analytics)).toBe(false);
+    expect(calls).toHaveLength(1);
+});
+test('revoke supersedes an in-flight journal permission', async ({ page }) => {
+    const calls = await visit(page); let held;
+    await page.route('**/decision', route => {
+        if (route.request().postDataJSON().categories.analytics) return new Promise(resolve => { held = async () => { await route.continue(); resolve(); }; });
+        return route.continue();
+    });
+    await page.getByRole('button', { name: 'Разрешить все', exact: true }).click();
+    await expect.poll(() => typeof held).toBe('function');
+    await page.evaluate(() => Bisclet.revoke()); await held();
+    await expect(page.locator('#bisclet')).toBeHidden();
+    expect(calls).toHaveLength(0); expect(await page.evaluate(() => adsStarts)).toBe(0);
+});
+test('refusal retry survives a reload while the journal request is pending', async ({ page }) => {
+    await visit(page);
+    await allowAnalytics(page); await expect(page.locator('#bisclet')).toBeHidden();
+    let pending;
+    await page.route('**/decision', route => new Promise(resolve => { pending = async () => { await route.fulfill({ status: 503, body: '{}' }).catch(() => {}); resolve(); }; }));
+    await Promise.all([page.waitForEvent('load'), page.evaluate(() => { void Bisclet.revoke(); })]);
+    await page.waitForFunction(() => !!window.Bisclet);
+    const queued = await page.evaluate(() => JSON.parse(localStorage.getItem('bisclet-test:pending')));
+    expect(queued).toHaveLength(1); expect(queued[0].event.action).toBe('revoke');
+    expect(await page.evaluate(() => Bisclet.getState().categories.analytics)).toBe(false);
+    if (pending) await pending();
+});
+test('revocation propagates between tabs', async ({ page, context }) => {
+    await visit(page);
+    await page.getByRole('button', { name: 'Разрешить все', exact: true }).click();
+    await expect(page.locator('#bisclet')).toBeHidden();
+    const other = await context.newPage(); const calls = await visit(other);
+    await expect.poll(() => calls.length).toBe(1);
+    await page.evaluate(() => Bisclet.revoke());
+    await expect.poll(async () => other.evaluate(() => window.Bisclet && Bisclet.getState().categories.analytics)).toBe(false);
+    expect(calls).toHaveLength(1);
+});
+test('expiration stops an already running service', async ({ page }) => {
+    await visit(page);
+    await page.route('**/decision', async route => {
+        const event = route.request().postDataJSON();
+        await route.fulfill({ json: { event_id: event.event_id, revision: event.revision, recorded: true, expires_at: Math.floor(Date.now() / 1000) + 2 } });
+    });
+    await allowAnalytics(page); await expect(page.locator('#bisclet')).toBeHidden();
+    await expect.poll(async () => page.evaluate(() => window.Bisclet && Bisclet.getState().categories.analytics), { timeout: 10000 }).toBe(false);
+});
+test('disabled JavaScript has readable content and no managed noscript pixel', async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false }); const page = await context.newPage();
+    const external = []; page.on('request', req => { if (!req.url().startsWith(url)) external.push(req.url()); });
+    await page.goto(url); await expect(page.getByRole('heading', { name: 'Сайт работает без аналитики' })).toBeVisible();
+    expect(external).toHaveLength(0); expect(await page.locator('noscript img').count()).toBe(0); await context.close();
+});
+test('blocked storage fails closed and controls remain usable', async ({ page }) => {
+    const calls = await visit(page, { before: () => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }); } });
+    await page.getByRole('button', { name: 'Только необходимые', exact: true }).click();
+    await expect(page.locator('.bisclet-status')).toContainText('браузер запретил сохранение'); expect(calls).toHaveLength(0);
+});
+test('mobile controls fit the viewport and keyboard opens and closes settings', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 }); await visit(page);
+    await page.getByRole('button', { name: 'Настроить', exact: true }).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: 'test-results/banner-mobile.png', fullPage: true });
+    await page.keyboard.press('Escape'); await expect(page.locator('#bisclet')).toBeHidden();
+    await page.getByRole('button', { name: 'Настройки cookie', exact: true }).focus(); await page.keyboard.press('Enter');
+    await expect(page.locator('#bisclet')).toBeVisible();
+});
+test('unconfigured documents block permission without a journal request', async ({ page }) => {
+    const calls = await visit(page, { query: '?nodocs=1' }); let journalCalls = 0;
+    await page.route('**/decision', route => { journalCalls++; return route.continue(); });
+    await page.getByRole('button', { name: 'Разрешить все', exact: true }).click();
+    await expect(page.locator('.bisclet-status')).toContainText('Документы ещё не настроены');
+    expect(journalCalls).toBe(0); expect(calls).toHaveLength(0); expect(await page.evaluate(() => adsStarts)).toBe(0);
+});
+test('preview controls never change storage or load services', async ({ page }) => {
+    const calls = await visit(page, { query: '?preview=1' }); let journalCalls = 0;
+    await page.route('**/decision', route => { journalCalls++; return route.continue(); });
+    await page.getByRole('button', { name: 'Разрешить все', exact: true }).click();
+    await expect(page.locator('.bisclet-status')).toContainText('Предпросмотр');
+    expect(await page.evaluate(() => localStorage.getItem('bisclet-test'))).toBeNull();
+    expect(journalCalls).toBe(0); expect(calls).toHaveLength(0); expect(await page.evaluate(() => adsStarts)).toBe(0);
+});
+test('mismatched acknowledgement cannot enable services', async ({ page }) => {
+    const calls = await visit(page);
+    await page.route('**/decision', route => route.fulfill({ json: { recorded: true, event_id: 'bad', revision: 'a'.repeat(64), expires_at: Math.floor(Date.now() / 1000) + 1000 } }));
+    await page.getByRole('button', { name: 'Разрешить все', exact: true }).click();
+    await expect(page.locator('.bisclet-status')).toContainText('Сервер не подтвердил запись');
+    expect(calls).toHaveLength(0); expect(await page.evaluate(() => adsStarts)).toBe(0);
+});

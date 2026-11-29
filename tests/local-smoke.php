@@ -1,0 +1,27 @@
+<?php
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$root = getenv('BISCLET_WP_ROOT');
+if (!$root || !is_file($root . '/wp-load.php')) { fwrite(STDERR, "Set BISCLET_WP_ROOT.\n"); exit(1); }
+require $root . '/wp-load.php';
+require_once ABSPATH . 'wp-admin/includes/admin.php';
+if (in_array('--activate', $argv, true) && !is_plugin_active('bisclet/bisclet.php')) {
+    $result = activate_plugin('bisclet/bisclet.php');
+    if (is_wp_error($result)) { throw new RuntimeException($result->get_error_message()); }
+}
+if (!is_plugin_active('bisclet/bisclet.php')) { throw new RuntimeException('Plugin is inactive. Pass --activate to activate it locally.'); }
+if (!class_exists('Bisclet')) { throw new RuntimeException('Plugin class missing.'); }
+$admins = get_users(array('role' => 'administrator', 'number' => 1, 'fields' => 'ID'));
+if (!$admins) { throw new RuntimeException('No local administrator for read-only render checks.'); }
+$previous = get_current_user_id(); wp_set_current_user((int) $admins[0]);
+try {
+    foreach (array('banner', 'services', 'journal') as $tab) {
+        $_GET['tab'] = $tab; ob_start(); Bisclet_Admin::page(); $html = ob_get_clean();
+        if (strlen($html) < 500 || strpos($html, 'Печеньки') === false) { throw new RuntimeException('Admin page failed: ' . $tab); }
+        echo "PASS admin render: $tab\n";
+    }
+    echo 'PASS active plugin; managed services: ' . count(Bisclet::services()) . "\n";
+} finally { wp_set_current_user($previous); unset($_GET['tab']); }
+if (in_array('--deactivate', $argv, true)) {
+    deactivate_plugins('bisclet/bisclet.php');
+    echo "PASS plugin returned to inactive state\n";
+}
