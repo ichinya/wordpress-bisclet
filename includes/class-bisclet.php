@@ -135,7 +135,7 @@ final class Bisclet {
                 <p class="bisclet-status" role="status" aria-live="polite"></p>
             </section>
         </div>
-        <div class="bisclet-footer"><?php echo self::shortcode(); ?></div>
+        <div class="bisclet-footer"><?php echo wp_kses(self::shortcode(), array('button' => array('type' => true, 'class' => true, 'data-bisclet-open' => true))); ?></div>
         <?php
     }
 }

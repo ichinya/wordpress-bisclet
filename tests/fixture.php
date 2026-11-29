@@ -23,6 +23,8 @@ function apply_filters($name, $value) {
 function esc_attr($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); }
 function esc_html($s) { return esc_attr($s); }
 function esc_url($s) { return esc_attr($s); }
+// The fixture only passes Bisclet's fixed settings button through this HTML filter.
+function wp_kses($html, $allowed) { return $html; }
 require_once dirname(__DIR__) . '/includes/class-bisclet.php';
 ?>
 <!doctype html><html lang="ru"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bisclet test</title><link rel="stylesheet" href="/assets/consent.css"><main><h1>Сайт работает без аналитики</h1><a href="/next">Другая страница</a></main>

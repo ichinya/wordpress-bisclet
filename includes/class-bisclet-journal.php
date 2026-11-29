@@ -33,8 +33,8 @@ final class Bisclet_Journal {
             KEY server_timestamp (server_timestamp),
             KEY revision (revision)
         ) $collate;");
-        if ($wpdb->get_var("SHOW TABLES LIKE '{$wpdb->prefix}bisclet_conditions'")
-            && $wpdb->get_var("SHOW COLUMNS FROM {$wpdb->prefix}bisclet_events LIKE 'decision_timestamp'")) {
+        if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($wpdb->prefix . 'bisclet_conditions')))
+            && $wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM %i LIKE %s', $wpdb->prefix . 'bisclet_events', $wpdb->esc_like('decision_timestamp')))) {
             update_option('bisclet_schema', BISCLET_VERSION, false);
         }
     }
@@ -103,7 +103,7 @@ final class Bisclet_Journal {
         ksort($canonical); $canonical['categories'] = $categories;
         $payload_hash = hash('sha256', wp_json_encode($canonical));
         $events = $wpdb->prefix . 'bisclet_events';
-        $old = $wpdb->get_row($wpdb->prepare("SELECT payload_hash, expires_at FROM $events WHERE event_id = %s", $data['event_id']));
+        $old = $wpdb->get_row($wpdb->prepare('SELECT payload_hash, expires_at FROM %i WHERE event_id = %s', $events, $data['event_id']));
         if ($old) {
             if (!hash_equals($old->payload_hash, $payload_hash)) {
                 return new WP_Error('bisclet_duplicate', 'Идентификатор уже использован для другого решения.', array('status' => 409));
@@ -111,7 +111,8 @@ final class Bisclet_Journal {
             return self::receipt($data, (int) $old->expires_at);
         }
         // Short-lived, salted rate-limit key; the journal never records IP/UA/URLs.
-        $bucket = 'bisclet_rate_' . substr(hash_hmac('sha256', ($_SERVER['REMOTE_ADDR'] ?? '') . gmdate('Y-m-d-H'), wp_salt('nonce')), 0, 32);
+        $address = isset($_SERVER['REMOTE_ADDR']) ? sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'])) : '';
+        $bucket = 'bisclet_rate_' . substr(hash_hmac('sha256', $address . gmdate('Y-m-d-H'), wp_salt('nonce')), 0, 32);
         $count = (int) get_transient($bucket);
         if ($count >= 60) { return new WP_Error('bisclet_rate', 'Повторите попытку позже.', array('status' => 429)); }
         set_transient($bucket, $count + 1, 10 * MINUTE_IN_SECONDS);
@@ -131,7 +132,7 @@ final class Bisclet_Journal {
         }
         $snapshots = $wpdb->prefix . 'bisclet_conditions';
         $snapshot = wp_json_encode($conditions, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $stored = $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $snapshots (revision, created_at, snapshot) VALUES (%s, %s, %s)", $revision, gmdate('Y-m-d H:i:s'), $snapshot));
+        $stored = $wpdb->query($wpdb->prepare('INSERT IGNORE INTO %i (revision, created_at, snapshot) VALUES (%s, %s, %s)', $snapshots, $revision, gmdate('Y-m-d H:i:s'), $snapshot));
         if ($stored === false) { return new WP_Error('bisclet_journal', 'Журнал недоступен.', array('status' => 503)); }
         $expiry = time() + $conditions['days'] * DAY_IN_SECONDS;
         $inserted = $wpdb->insert($events, array(
@@ -145,7 +146,7 @@ final class Bisclet_Journal {
         ));
         if ($inserted === false) {
             // A concurrent retry may have won the unique event_id insertion.
-            $old = $wpdb->get_row($wpdb->prepare("SELECT payload_hash, expires_at FROM $events WHERE event_id = %s", $data['event_id']));
+            $old = $wpdb->get_row($wpdb->prepare('SELECT payload_hash, expires_at FROM %i WHERE event_id = %s', $events, $data['event_id']));
             if ($old && hash_equals($old->payload_hash, $payload_hash)) { return self::receipt($data, (int) $old->expires_at); }
             return new WP_Error('bisclet_journal', 'Не удалось сохранить решение.', array('status' => 503));
         }
@@ -160,11 +161,9 @@ final class Bisclet_Journal {
 
     public static function page(string $consent_id, int $page): array {
         global $wpdb;
-        $where = $consent_id === '' ? '' : ' WHERE consent_id = %s';
-        $args = $consent_id === '' ? array() : array($consent_id);
-        $args[] = (max(1, $page) - 1) * 50;
-        return $wpdb->get_results($wpdb->prepare("SELECT * FROM {$wpdb->prefix}bisclet_events $where
-            ORDER BY COALESCE(decision_timestamp, server_timestamp) DESC, id DESC LIMIT 50 OFFSET %d", $args));
+        return $wpdb->get_results($wpdb->prepare("SELECT e.*, c.snapshot FROM %i e LEFT JOIN %i c ON e.revision = c.revision
+            WHERE (%s = '' OR e.consent_id = %s) ORDER BY COALESCE(e.decision_timestamp, e.server_timestamp) DESC, e.id DESC LIMIT 50 OFFSET %d",
+            $wpdb->prefix . 'bisclet_events', $wpdb->prefix . 'bisclet_conditions', $consent_id, $consent_id, (max(1, $page) - 1) * 50));
     }
 
     public static function cleanup(): void {
@@ -172,8 +171,8 @@ final class Bisclet_Journal {
         $days = max(1, (int) Bisclet::settings()['retention']);
         $cutoff = gmdate('Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS);
         $events = $wpdb->prefix . 'bisclet_events'; $snapshots = $wpdb->prefix . 'bisclet_conditions';
-        $wpdb->query($wpdb->prepare("DELETE FROM $events WHERE server_timestamp < %s ORDER BY id LIMIT 500", $cutoff));
+        $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE server_timestamp < %s ORDER BY id LIMIT 500', $events, $cutoff));
         // Keep snapshots as long as any decision references them.
-        $wpdb->query($wpdb->prepare("DELETE FROM $snapshots WHERE created_at < %s AND revision NOT IN (SELECT revision FROM $events) LIMIT 100", $cutoff));
+        $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE created_at < %s AND revision NOT IN (SELECT revision FROM %i) LIMIT 100', $snapshots, $cutoff, $events));
     }
 }

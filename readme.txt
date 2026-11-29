@@ -1,53 +1,67 @@
-=== Печеньки — Bisclet ===
-Contributors: ichinya
-Tags: cookies, consent, privacy, metrica
+=== Bisclet ===
+Contributors: ichi-nya
+Tags: cookie consent, analytics, privacy, consent log
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.1.1
+Stable tag: 0.1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Локальный баннер с категориями, отложенная Метрика, отзыв, журнал решений и версии условий.
+Offer cookie choices in Russian, store decisions on your site, and load an optional Yandex Metrica counter after consent.
 
 == Description ==
 
-«Печеньки» запускают управляемые дополнительные сервисы только после выбора
-посетителя и подтверждения записи в локальном журнале WordPress.
-Отказ применяется сразу, даже если журнал недоступен.
+Bisclet (Печеньки) gives visitors a choice between necessary cookies, analytics and marketing. Optional categories appear when a service is configured. Visitors can decline, select individual categories, and reopen settings in the footer to withdraw consent. The banner and settings screen are in Russian. Site owners can edit the banner heading and introductory text.
 
-Категории: необходимые, аналитика, маркетинг. Неиспользуемые категории скрыты.
-Есть собственный адаптер Яндекс Метрики и API дополнительных адаптеров.
-Журнал не записывает полный IP, User-Agent и историю посещений.
+The plugin stores decisions in your WordPress database. Each entry includes a random consent ID, the selected categories, and a reference to the terms displayed at the time. Administrators can review the journal, search by consent ID, export CSV and configure retention. The defaults are 180 days for the browser choice and 365 days for journal entries. Full IP addresses, user agents and visited URLs are not stored in the consent journal. Rate limiting uses a separate temporary salted hash derived from the IP address.
 
-Плагин не блокирует неизвестный код других плагинов или темы автоматически.
-Перед использованием удалите дублирующие подключения счётчиков, настройте
-документы и проверьте сетевые запросы с вашим кешем и оптимизатором.
+The included integration controls one optional Yandex Metrica counter. Developers can register additional services with the `bisclet_services` filter and `Bisclet.registerAdapter()`. Remove existing copies of a counter from your theme, tag manager or other plugins. Bisclet only controls services registered with it.
+
+== External services ==
+
+**Yandex Metrica (optional analytics)**
+
+An administrator needs a Yandex Metrica account and counter ID to enable this integration. After a visitor allows analytics and your site acknowledges the decision, their browser loads the counter script from `mc.yandex.ru`. The counter sends visit data to Yandex for traffic measurement. This can include the counter ID, page URL, referrer, IP address, browser and device information, and cookie identifiers. If the administrator enables click maps or link tracking, interaction data is also sent. The built-in adapter disables Webvisor. Check the counter settings in your Yandex account before enabling it. With no counter configured, Bisclet makes no Metrica requests.
+
+* [Yandex Metrica terms](https://yandex.ru/legal/metrica_termsofuse/ru/)
+* [Yandex privacy policy](https://yandex.ru/legal/confidential/ru/)
+* [Data collected by the counter](https://yandex.ru/support/metrica/ru/code/data-collected)
 
 == Installation ==
 
-1. Скопируйте папку bisclet в wp-content/plugins и активируйте плагин.
-2. Откройте Настройки → Печеньки, укажите ссылки и полные тексты документов.
-3. Настройте счётчик в разделе Сервисы и удалите прежний код его подключения.
-4. Проверьте отказ, частичный выбор и отзыв в новом профиле браузера.
+1. Install and activate Bisclet. Open **Settings > Печеньки**.
+2. In **Баннер и документы**, enter separate URLs for the published privacy policy and consent terms. Paste the corresponding document texts so the journal can retain the version presented to visitors.
+3. To use Yandex Metrica, open **Сервисы**, enter your counter ID, and remove duplicate counter scripts. Until the documents are configured, the plugin blocks new optional permissions.
+4. In a fresh browser profile, verify refusal, acceptance and withdrawal on a page that calls the standard WordPress footer hook. Check the network requests with your site's cache enabled.
 
 == Frequently Asked Questions ==
 
-= Как открыть настройки повторно? =
-Ссылка добавляется в подвал. Также доступен шорткод [bisclet_settings].
+= How do visitors change their choice? =
 
-= Где хранятся данные? =
-Выбор — в localStorage браузера, решения и снимки условий — в базе WordPress.
+Use the footer button labelled “Настройки cookie”. To place it elsewhere, add the shortcode `[bisclet_settings]`. Withdrawal stops the managed adapter and removes its known accessible cookies and storage keys. Information already sent to an external service stays subject to that service's policies.
 
-= Включается ли Вебвизор? =
-Нет. Встроенный адаптер не включает Вебвизор, ecommerce или Яндекс Тег Менеджер.
+= Where are decisions stored? =
+
+The browser uses local storage for the selection and pending refusal retries. If the browser prevents an old permission from being removed, Bisclet attempts to set a first-party withdrawal cookie. The journal and terms snapshots are stored in two local WordPress tables. If the journal is unavailable, refusal takes effect immediately and new permissions wait for confirmation.
+
+= What happens when I deactivate or remove Bisclet? =
+
+Deactivation cancels the scheduled cleanup. The plugin retains its journal and settings, including after removal. While the plugin is active, scheduled cleanup removes expired entries in batches.
+
+== Screenshots ==
+
+1. The Russian consent banner offers necessary cookies, settings and acceptance.
+2. The settings panel shows the configured analytics service and the option to withdraw permission.
 
 == Changelog ==
 
+= 0.1.2 =
+* Prepare the directory listing, document the optional analytics provider and add suggested privacy policy text.
+* Update journal queries and CSV output for directory review.
+
 = 0.1.1 =
-Исправлены отзыв при заполненном хранилище, смена категорий при задержке ответа,
-передача preferences в WP Consent API и обработка очереди в предпросмотре.
-Журнал и CSV показывают время выбора и время получения решения сервером.
+* Fix withdrawal at the browser storage quota, pending choices, consent categories and preview retries. Record the time of choice separately from receipt.
 
 = 0.1.0 =
-Первый выпуск: баннер, реестр, Метрика, отзыв, журнал, снимки, CSV и диагностика.
+* Initial version with a consent banner, service adapters, Metrica integration and a local journal.

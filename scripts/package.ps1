@@ -9,7 +9,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $stream = [IO.File]::Open($archivePath, [IO.FileMode]::Create)
 $zip = New-Object IO.Compression.ZipArchive($stream, [IO.Compression.ZipArchiveMode]::Create)
 try {
-    foreach ($entry in @('bisclet.php', 'includes', 'assets', 'readme.txt', 'README.md', 'LICENSE')) {
+    foreach ($entry in @('bisclet.php', 'includes', 'assets', 'readme.txt', 'LICENSE')) {
         $sourcePath = Join-Path $projectRoot $entry
         $files = if (Test-Path -LiteralPath $sourcePath -PathType Container) { Get-ChildItem -LiteralPath $sourcePath -File -Recurse } else { Get-Item -LiteralPath $sourcePath }
         foreach ($file in $files) {
