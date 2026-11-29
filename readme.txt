@@ -4,7 +4,7 @@ Tags: cookies, consent, privacy, metrica
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.1.0
+Stable tag: 0.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,11 @@ License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Нет. Встроенный адаптер не включает Вебвизор, ecommerce или Яндекс Тег Менеджер.
 
 == Changelog ==
+
+= 0.1.1 =
+Исправлены отзыв при заполненном хранилище, смена категорий при задержке ответа,
+передача preferences в WP Consent API и обработка очереди в предпросмотре.
+Журнал и CSV показывают время выбора и время получения решения сервером.
 
 = 0.1.0 =
 Первый выпуск: баннер, реестр, Метрика, отзыв, журнал, снимки, CSV и диагностика.

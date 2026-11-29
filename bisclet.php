@@ -3,7 +3,7 @@
  * Plugin Name: Печеньки — Bisclet
  * Plugin URI: https://github.com/ichinya/wordpress-bisclet
  * Description: Локальное управление согласием: категории cookie, отложенная Метрика, отзыв и журнал версий условий.
- * Version: 0.1.0
+ * Version: 0.1.1
  * Requires at least: 6.5
  * Requires PHP: 8.0
  * Author: ichinya
@@ -12,7 +12,7 @@
  */
 
 defined('ABSPATH') || exit;
-define('BISCLET_VERSION', '0.1.0');
+define('BISCLET_VERSION', '0.1.1');
 define('BISCLET_FILE', __FILE__);
 require_once __DIR__ . '/includes/class-bisclet.php';
 require_once __DIR__ . '/includes/class-bisclet-journal.php';

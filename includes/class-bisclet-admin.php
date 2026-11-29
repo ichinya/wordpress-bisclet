@@ -142,18 +142,17 @@ final class Bisclet_Admin {
         global $wpdb;
         $search = isset($_GET['consent_id']) ? sanitize_text_field(wp_unslash($_GET['consent_id'])) : '';
         $page = max(1, absint($_GET['paged'] ?? 1));
-        $events = $wpdb->prefix . 'bisclet_events';
-        $where = $search !== '' ? $wpdb->prepare(' WHERE consent_id = %s', $search) : '';
-        $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM $events $where ORDER BY id DESC LIMIT 50 OFFSET %d", ($page - 1) * 50));
+        $rows = Bisclet_Journal::page($search, $page);
         echo '<form method="get"><input type="hidden" name="page" value="bisclet"><input type="hidden" name="tab" value="journal"><p><label>Идентификатор согласия <input class="regular-text" name="consent_id" value="' . esc_attr($search) . '"></label> <button class="button">Найти</button></p></form>';
         echo '<form method="post" action="options.php">'; settings_fields('bisclet');
         echo '<table class="form-table">'; self::input('retention', 'Хранить журнал, дней', 'number'); echo '</table>'; submit_button('Сохранить срок хранения'); echo '</form>';
-        echo '<p>Время — UTC. Очистка запускается через WP-Cron: до 500 решений за один запуск. Снимки сохраняются до удаления последней связанной записи.</p>';
+        echo '<p>Сначала показаны последние решения по часам браузера (UTC). Для старых записей используется время получения сервером. CSV сохраняет порядок поступления и содержит обе даты.</p>';
+        echo '<p>WP-Cron удаляет до 500 просроченных решений за один запуск. Снимки сохраняются до удаления последней связанной записи.</p>';
         $export = wp_nonce_url(admin_url('admin-post.php?action=bisclet_export&consent_id=' . rawurlencode($search)), 'bisclet_export');
-        echo '<p><a class="button" href="' . esc_url($export) . '">Экспорт CSV с условиями</a></p><table class="widefat striped"><thead><tr><th>Время, UTC</th><th>Решение</th><th>Категории</th><th>Идентификаторы</th><th>Условия</th></tr></thead><tbody>';
+        echo '<p><a class="button" href="' . esc_url($export) . '">Экспорт CSV с условиями</a></p><table class="widefat striped"><thead><tr><th>Выбор / получение, UTC</th><th>Решение</th><th>Категории</th><th>Идентификаторы</th><th>Условия</th></tr></thead><tbody>';
         foreach ($rows as $row) {
             $snapshot = $wpdb->get_var($wpdb->prepare("SELECT snapshot FROM {$wpdb->prefix}bisclet_conditions WHERE revision = %s", $row->revision));
-            echo '<tr><td>' . esc_html($row->server_timestamp) . '</td><td>' . esc_html($row->action) . '</td><td><code>' . esc_html($row->categories) . '</code></td><td>Согласие: <code>' . esc_html($row->consent_id) . '</code><br>Событие: <code>' . esc_html($row->event_id) . '</code></td><td><details><summary>' . esc_html(substr($row->revision, 0, 12)) . '</summary><pre style="white-space:pre-wrap;max-width:600px;max-height:350px;overflow:auto">' . esc_html(wp_json_encode(json_decode($snapshot ?: '{}'), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '</pre></details></td></tr>';
+            echo '<tr><td>' . esc_html($row->decision_timestamp ?? '—') . '<br>' . esc_html($row->server_timestamp) . '</td><td>' . esc_html($row->action) . '</td><td><code>' . esc_html($row->categories) . '</code></td><td>Согласие: <code>' . esc_html($row->consent_id) . '</code><br>Событие: <code>' . esc_html($row->event_id) . '</code></td><td><details><summary>' . esc_html(substr($row->revision, 0, 12)) . '</summary><pre style="white-space:pre-wrap;max-width:600px;max-height:350px;overflow:auto">' . esc_html(wp_json_encode(json_decode($snapshot ?: '{}'), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '</pre></details></td></tr>';
         }
         if (!$rows) { echo '<tr><td colspan="5">Решений пока нет.</td></tr>'; }
         echo '</tbody></table><p>';
@@ -174,14 +173,14 @@ final class Bisclet_Admin {
         $search = isset($_GET['consent_id']) ? sanitize_text_field(wp_unslash($_GET['consent_id'])) : '';
         nocache_headers(); header('Content-Type: text/csv; charset=UTF-8'); header('Content-Disposition: attachment; filename="bisclet-journal-' . gmdate('Y-m-d') . '.csv"');
         $output = fopen('php://output', 'w'); fwrite($output, "\xEF\xBB\xBF");
-        fputcsv($output, array('event_id', 'consent_id', 'server_timestamp_utc', 'action', 'categories', 'revision', 'services_revision', 'notice_revision', 'policy_revision', 'locale', 'conditions_json'), ',', '"', '');
+        fputcsv($output, array('event_id', 'consent_id', 'server_timestamp_utc', 'action', 'categories', 'revision', 'services_revision', 'notice_revision', 'policy_revision', 'locale', 'conditions_json', 'decision_timestamp_utc'), ',', '"', '');
         $last = 0;
         do {
             $where = $search !== '' ? $wpdb->prepare(' AND e.consent_id = %s', $search) : '';
             $rows = $wpdb->get_results($wpdb->prepare("SELECT e.*, c.snapshot FROM {$wpdb->prefix}bisclet_events e LEFT JOIN {$wpdb->prefix}bisclet_conditions c ON c.revision = e.revision WHERE e.id > %d $where ORDER BY e.id LIMIT 200", $last));
             foreach ($rows as $row) {
                 $last = (int) $row->id;
-                fputcsv($output, array_map(array(__CLASS__, 'csv_cell'), array($row->event_id, $row->consent_id, $row->server_timestamp, $row->action, $row->categories, $row->revision, $row->services_revision, $row->notice_revision, $row->policy_revision, $row->locale, $row->snapshot)), ',', '"', '');
+                fputcsv($output, array_map(array(__CLASS__, 'csv_cell'), array($row->event_id, $row->consent_id, $row->server_timestamp, $row->action, $row->categories, $row->revision, $row->services_revision, $row->notice_revision, $row->policy_revision, $row->locale, $row->snapshot, $row->decision_timestamp)), ',', '"', '');
             }
         } while (count($rows) === 200);
         fclose($output); exit;

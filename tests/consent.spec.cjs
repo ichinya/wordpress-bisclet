@@ -189,3 +189,132 @@ test('mismatched acknowledgement cannot enable services', async ({ page }) => {
     await expect(page.locator('.bisclet-status')).toContainText('Сервер не подтвердил запись');
     expect(calls).toHaveLength(0); expect(await page.evaluate(() => adsStarts)).toBe(0);
 });
+
+test('withdrawal at the real storage quota survives the automatic reload', async ({ page }) => {
+    const calls = await visit(page);
+    await page.locator('[data-bisclet-allow]').click();
+    await expect.poll(() => calls.length).toBe(1);
+    await page.evaluate(() => {
+        let fits = 0, tooLarge = 8 * 1024 * 1024;
+        while (tooLarge - fits > 1) {
+            const size = Math.floor((fits + tooLarge) / 2);
+            try { localStorage.setItem('fixture-fill', 'x'.repeat(size)); fits = size; }
+            catch (error) { if (error.name !== 'QuotaExceededError') throw error; tooLarge = size; }
+        }
+    });
+    const response = page.waitForResponse(r => r.url().endsWith('/decision') && r.request().postDataJSON().action === 'revoke');
+    await Promise.all([page.waitForEvent('load'), page.evaluate(() => Bisclet.revoke())]);
+    expect((await response).ok()).toBe(true);
+    await page.waitForFunction(() => window.Bisclet);
+    expect(await page.evaluate(() => Bisclet.getState().categories)).toEqual({necessary: true, analytics: false, marketing: false});
+    expect(calls).toHaveLength(1);
+});
+
+test('a readable but immutable old grant is blocked across navigation', async ({ page }) => {
+    const calls = await visit(page);
+    await page.locator('[data-bisclet-allow]').click();
+    await expect.poll(() => calls.length).toBe(1);
+    await page.evaluate(() => {
+        const fail = () => { throw new DOMException('storage is read-only', 'SecurityError'); };
+        Storage.prototype.setItem = fail; Storage.prototype.removeItem = fail;
+    });
+    await Promise.all([page.waitForEvent('load'), page.evaluate(() => Bisclet.revoke())]);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('bisclet-test')).categories.analytics)).toBe(true);
+    expect(await page.evaluate(() => Bisclet.getState().categories.analytics)).toBe(false);
+    expect(calls).toHaveLength(1);
+});
+
+test('failed grant shows a retry after navigation', async ({ page }) => {
+    const calls = await visit(page);
+    await page.route('**/decision', route => route.fulfill({status: 503, body: '{}'}));
+    await page.locator('[data-bisclet-allow]').click();
+    await expect(page.locator('.bisclet-status')).toContainText('Новое разрешение не применено');
+    await page.reload();
+    await expect(page.locator('#bisclet')).toBeVisible();
+    await expect(page.locator('.bisclet-status')).toContainText('не подтверждён');
+    expect(calls).toHaveLength(0);
+    await page.unroute('**/decision');
+    await page.locator('[data-bisclet-allow]').click();
+    await expect(page.locator('#bisclet')).toBeHidden();
+    await expect.poll(() => calls.length).toBe(1);
+});
+
+test('switching from Metrica to marketing waits for the new receipt before reload', async ({ page }) => {
+    const calls = await visit(page, {before: () => {
+        window.addEventListener('bisclet:consent_ready', () => {
+            Bisclet.registerAdapter('ads', { start() {
+                sessionStorage.setItem('marketing-starts', String(Number(sessionStorage.getItem('marketing-starts')) + 1));
+            } });
+        });
+    }});
+    await allowAnalytics(page);
+    await expect(page.locator('#bisclet')).toBeHidden();
+    await page.clock.install();
+    await page.locator('[data-bisclet-open]').click();
+    await page.locator('[data-bisclet-category=analytics]').uncheck();
+    await page.locator('[data-bisclet-category=marketing]').check();
+    let pending;
+    await page.route('**/decision', route => { pending = route; });
+    await page.locator('[data-bisclet-save]').click();
+    await expect.poll(() => Boolean(pending)).toBe(true);
+    await page.clock.runFor(250);
+    expect(await page.evaluate(() => metricCommands.at(-1)[1])).toBe('destruct');
+    expect(await page.evaluate(() => Bisclet.getState().categories.marketing)).toBe(false);
+    await Promise.all([page.waitForEvent('load'), pending.continue()]);
+    expect(await page.evaluate(() => Bisclet.getState().categories)).toEqual({necessary: true, analytics: false, marketing: true});
+    expect(await page.evaluate(() => sessionStorage.getItem('marketing-starts'))).toBe('1');
+    expect(calls).toHaveLength(1);
+});
+
+test('queued refusal retains its original decision time after a newer grant', async ({ page }) => {
+    await visit(page);
+    await page.clock.install();
+    const events = [];
+    await page.route('**/decision', route => {
+        events.push(route.request().postDataJSON());
+        return events.length === 1 ? route.fulfill({status: 503, body: '{}'}) : route.continue();
+    });
+    await page.locator('[data-bisclet-deny]').click();
+    await expect(page.locator('.bisclet-status')).toContainText('Отказ действует');
+    await page.clock.runFor(100);
+    await page.locator('[data-bisclet-allow]').click();
+    await expect(page.locator('#bisclet')).toBeHidden();
+    await page.clock.fastForward(5000);
+    await expect.poll(() => events.length).toBe(3);
+    expect(events[2]).toEqual(events[0]);
+    expect(events[1].consent_id).toBe(events[0].consent_id);
+    expect(Date.parse(events[0].decided_at)).toBeLessThan(Date.parse(events[1].decided_at));
+});
+
+test('preview with a queued event and an adapter leaves visitor storage alone', async ({ page }) => {
+    await page.clock.install();
+    await visit(page);
+    await page.route('**/decision', route => route.fulfill({status: 503, body: '{}'}));
+    await page.locator('[data-bisclet-deny]').click();
+    await expect(page.locator('.bisclet-status')).toContainText('Отказ действует');
+    const queue = await page.evaluate(() => localStorage.getItem('bisclet-test:pending'));
+    expect(JSON.parse(queue)).toHaveLength(1);
+    await page.evaluate(() => localStorage.setItem('_ym_fixture', 'keep'));
+    const requests = [];
+    page.on('request', r => { if (r.url().endsWith('/decision')) requests.push(r); });
+    await visit(page, {query: '?preview=1'});
+    await page.clock.fastForward(15000);
+    expect(requests).toHaveLength(0);
+    expect(await page.evaluate(() => localStorage.getItem('bisclet-test:pending'))).toBe(queue);
+    expect(await page.evaluate(() => localStorage.getItem('_ym_fixture'))).toBe('keep');
+});
+
+test('the consent bridge only allows categories supported by the visitor choice', async ({ page }) => {
+    await visit(page, {before: () => {
+        window.bridge = {}; window.wp_set_consent = (key, value) => { window.bridge[key] = value; };
+    }});
+    const denied = {functional: 'allow', preferences: 'deny', statistics: 'deny', 'statistics-anonymous': 'deny', marketing: 'deny'};
+    expect(await page.evaluate(() => bridge)).toEqual(denied);
+    await page.locator('[data-bisclet-deny]').click();
+    await expect(page.locator('#bisclet')).toBeHidden();
+    expect(await page.evaluate(() => bridge)).toEqual(denied);
+    await page.locator('[data-bisclet-open]').click();
+    await page.locator('[data-bisclet-allow]').click();
+    await expect(page.locator('#bisclet')).toBeHidden();
+    expect(await page.evaluate(() => bridge)).toEqual({...denied, statistics: 'allow', 'statistics-anonymous': 'allow', marketing: 'allow'});
+});

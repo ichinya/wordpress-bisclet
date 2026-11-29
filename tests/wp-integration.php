@@ -34,6 +34,22 @@ try {
     check($response instanceof WP_REST_Response && $response->get_data()['recorded'], 'decision committed and acknowledged');
     $replay = Bisclet_Journal::record($r); check($replay->get_data() === $response->get_data(), 'idempotent replay keeps original expiry');
     check((int) $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}bisclet_events") === 1, 'replay creates one row');
+    // Simulate the 0.1.0 schema with an existing decision and its original hash.
+    check($wpdb->query("ALTER TABLE {$wpdb->prefix}bisclet_events DROP COLUMN decision_timestamp") !== false, 'created old schema fixture');
+    Bisclet_Journal::install();
+    $legacy = Bisclet_Journal::page($d['consent_id'], 1);
+    check(count($legacy) === 1 && property_exists($legacy[0], 'decision_timestamp') && $legacy[0]->decision_timestamp === null, 'upgrade preserves old events without inventing a browser time');
+    check(Bisclet_Journal::record($r)->get_data() === $response->get_data(), 'pre-upgrade event retains its idempotent receipt');
+    $later = decision(); $later['decided_at'] = '2026-09-14T12:01:00.200Z';
+    $earlier = $later; $earlier['event_id'] = wp_generate_uuid4(); $earlier['action'] = 'deny';
+    $earlier['categories']['analytics'] = false; $earlier['decided_at'] = '2026-09-14T12:01:00.100Z';
+    check(Bisclet_Journal::record(request($later)) instanceof WP_REST_Response && Bisclet_Journal::record(request($earlier)) instanceof WP_REST_Response, 'record newer decision before a delayed refusal');
+    $ordered = Bisclet_Journal::page($later['consent_id'], 1);
+    check(array_column($ordered, 'event_id') === array($later['event_id'], $earlier['event_id']) && $ordered[0]->decision_timestamp === '2026-09-14 12:01:00.200', 'journal uses the original millisecond decision order');
+    $edited = $earlier; $edited['decided_at'] = $later['decided_at'];
+    check(is_wp_error(Bisclet_Journal::record(request($edited))), 'replay cannot change the browser decision time');
+    $invalid_time = $earlier; $invalid_time['decided_at'] = '2026-02-30T12:01:00.100Z';
+    check(is_wp_error(Bisclet_Journal::validate($invalid_time)), 'impossible browser dates are rejected');
     $bad = $d; $bad['categories']['analytics'] = false; check(is_wp_error(Bisclet_Journal::record(request($bad))), 'event ID collision cannot change payload');
     $stale = decision(); $settings['notice_revision'] = '2'; check(is_wp_error(Bisclet_Journal::record(request($stale))), 'stale conditions refused');
     $c = Bisclet::conditions(); $semantic = Bisclet::consent_revision($c); $snapshot = Bisclet::revision($c);

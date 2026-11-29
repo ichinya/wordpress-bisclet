@@ -17,6 +17,7 @@ final class Bisclet_Journal {
             event_id char(36) NOT NULL,
             consent_id char(36) NOT NULL,
             server_timestamp datetime NOT NULL,
+            decision_timestamp char(23) DEFAULT NULL,
             action varchar(10) NOT NULL,
             categories varchar(100) NOT NULL,
             revision char(64) NOT NULL,
@@ -32,7 +33,8 @@ final class Bisclet_Journal {
             KEY server_timestamp (server_timestamp),
             KEY revision (revision)
         ) $collate;");
-        if ($wpdb->get_var("SHOW TABLES LIKE '{$wpdb->prefix}bisclet_events'") && $wpdb->get_var("SHOW TABLES LIKE '{$wpdb->prefix}bisclet_conditions'")) {
+        if ($wpdb->get_var("SHOW TABLES LIKE '{$wpdb->prefix}bisclet_conditions'")
+            && $wpdb->get_var("SHOW COLUMNS FROM {$wpdb->prefix}bisclet_events LIKE 'decision_timestamp'")) {
             update_option('bisclet_schema', BISCLET_VERSION, false);
         }
     }
@@ -74,6 +76,17 @@ final class Bisclet_Journal {
             || !is_string($data['locale'] ?? null) || !preg_match('/^[a-zA-Z_@-]{2,20}$/D', $data['locale'])) {
             return new WP_Error('bisclet_invalid', 'Некорректное решение.', array('status' => 400));
         }
+        if (array_key_exists('decided_at', $data)) {
+            $value = $data['decided_at'];
+            $format = 'Y-m-d\TH:i:s.v\Z';
+            if (!is_string($value) || !preg_match('/^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/D', $value)) {
+                return new WP_Error('bisclet_invalid', 'Некорректное время выбора.', array('status' => 400));
+            }
+            $time = DateTimeImmutable::createFromFormat('!' . $format, $value, new DateTimeZone('UTC'));
+            if (!$time || $time->format($format) !== $value) {
+                return new WP_Error('bisclet_invalid', 'Некорректное время выбора.', array('status' => 400));
+            }
+        }
         if (in_array($data['action'], array('deny', 'revoke'), true) && ($data['categories']['analytics'] || $data['categories']['marketing'])) {
             return new WP_Error('bisclet_invalid', 'Отказ не может разрешать дополнительные категории.', array('status' => 400));
         }
@@ -86,7 +99,7 @@ final class Bisclet_Journal {
         $valid = self::validate($data);
         if (is_wp_error($valid)) { return $valid; }
         $categories = array('necessary' => true, 'analytics' => $data['categories']['analytics'], 'marketing' => $data['categories']['marketing']);
-        $canonical = array_intersect_key($data, array_flip(array('event_id', 'consent_id', 'action', 'revision', 'locale')));
+        $canonical = array_intersect_key($data, array_flip(array('event_id', 'consent_id', 'action', 'revision', 'locale', 'decided_at')));
         ksort($canonical); $canonical['categories'] = $categories;
         $payload_hash = hash('sha256', wp_json_encode($canonical));
         $events = $wpdb->prefix . 'bisclet_events';
@@ -124,6 +137,7 @@ final class Bisclet_Journal {
         $inserted = $wpdb->insert($events, array(
             'event_id' => $data['event_id'], 'consent_id' => $data['consent_id'],
             'server_timestamp' => gmdate('Y-m-d H:i:s'), 'action' => $data['action'],
+            'decision_timestamp' => isset($data['decided_at']) ? str_replace('T', ' ', substr($data['decided_at'], 0, -1)) : null,
             'categories' => wp_json_encode($categories), 'revision' => $revision,
             'services_revision' => hash('sha256', wp_json_encode($conditions['services'])),
             'notice_revision' => $conditions['notice_revision'], 'policy_revision' => $conditions['policy_revision'],
@@ -142,6 +156,15 @@ final class Bisclet_Journal {
         $response = new WP_REST_Response(array('event_id' => $data['event_id'], 'revision' => $data['revision'], 'expires_at' => $expiry, 'recorded' => true), 200);
         $response->header('Cache-Control', 'no-store, private');
         return $response;
+    }
+
+    public static function page(string $consent_id, int $page): array {
+        global $wpdb;
+        $where = $consent_id === '' ? '' : ' WHERE consent_id = %s';
+        $args = $consent_id === '' ? array() : array($consent_id);
+        $args[] = (max(1, $page) - 1) * 50;
+        return $wpdb->get_results($wpdb->prepare("SELECT * FROM {$wpdb->prefix}bisclet_events $where
+            ORDER BY COALESCE(decision_timestamp, server_timestamp) DESC, id DESC LIMIT 50 OFFSET %d", $args));
     }
 
     public static function cleanup(): void {
