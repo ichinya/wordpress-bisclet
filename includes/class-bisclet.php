@@ -2,6 +2,8 @@
 defined('ABSPATH') || exit;
 
 final class Bisclet {
+    private static bool $preview = false;
+
     public static function boot(): void {
         if (get_option('bisclet_schema') !== BISCLET_VERSION) {
             Bisclet_Journal::install();
@@ -11,6 +13,7 @@ final class Bisclet {
         }
         add_action('rest_api_init', array('Bisclet_Journal', 'routes'));
         add_action('bisclet_cleanup', array('Bisclet_Journal', 'cleanup'));
+        add_action('template_redirect', array(__CLASS__, 'prepare_preview'), 0);
         add_action('wp_enqueue_scripts', array(__CLASS__, 'assets'), 1);
         add_action('wp_footer', array(__CLASS__, 'markup'), 5);
         add_shortcode('bisclet_settings', array(__CLASS__, 'shortcode'));
@@ -92,14 +95,25 @@ final class Bisclet {
             'days' => $conditions['days'], 'locale' => $conditions['locale'],
             'services' => array_values($conditions['services']), 'documentsReady' => (bool) self::documents_ready(),
             'storageKey' => 'bisclet:' . substr(hash('sha256', home_url('/')), 0, 12),
-            'preview' => isset($_GET['bisclet_preview']) && current_user_can('manage_options'),
+            'preview' => self::$preview,
         );
     }
 
+    public static function prepare_preview(): void {
+        if (!isset($_GET['bisclet_preview'])) { return; }
+        nocache_headers();
+        $nonce = is_string($_GET['bisclet_preview']) ? sanitize_text_field(wp_unslash($_GET['bisclet_preview'])) : '';
+        if (!current_user_can('manage_options') || !wp_verify_nonce($nonce, 'bisclet_preview')) {
+            wp_die(esc_html__('Откройте новую ссылку предпросмотра из настроек плагина.', 'bisclet'), '', array('response' => 403));
+        }
+        self::$preview = true;
+    }
+
     public static function assets(): void {
+        if (is_feed() || is_trackback()) { return; }
         wp_enqueue_style('bisclet', plugins_url('assets/consent.css', BISCLET_FILE), array(), BISCLET_VERSION);
         wp_enqueue_script('bisclet', plugins_url('assets/consent.js', BISCLET_FILE), array(), BISCLET_VERSION, array('in_footer' => true, 'strategy' => 'defer'));
-        // JSON is identical for every visitor, so a shared HTML cache is safe.
+        // Public HTML is cacheable. The signed administrator preview sends no-cache headers.
         wp_add_inline_script('bisclet', 'window.BiscletConfig=' . wp_json_encode(self::config(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';', 'before');
         do_action('bisclet_enqueue_adapters');
     }
@@ -109,6 +123,7 @@ final class Bisclet {
     }
 
     public static function markup(): void {
+        if (is_feed() || is_trackback()) { return; }
         $s = self::settings(); $services = self::services();
         ?>
         <div id="bisclet" class="bisclet bisclet-<?php echo esc_attr($s['position']); ?>" style="--bisclet-accent:<?php echo esc_attr($s['color']); ?>" hidden>

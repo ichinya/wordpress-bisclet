@@ -4,7 +4,7 @@ Tags: cookie consent, analytics, privacy, consent log
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.1.2
+Stable tag: 0.1.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -55,6 +55,10 @@ Deactivation cancels the scheduled cleanup. The plugin retains its journal and s
 2. The settings panel shows the configured analytics service and the option to withdraw permission.
 
 == Changelog ==
+
+= 0.1.3 =
+* Protect administrator previews with a signed link and prevent page caches from storing them.
+* Validate journal filters for both the screen and CSV export. Cache journal pages and refresh them when decisions are added or removed.
 
 = 0.1.2 =
 * Prepare the directory listing, document the optional analytics provider and add suggested privacy policy text.

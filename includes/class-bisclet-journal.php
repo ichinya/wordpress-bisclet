@@ -33,8 +33,12 @@ final class Bisclet_Journal {
             KEY server_timestamp (server_timestamp),
             KEY revision (revision)
         ) $collate;");
-        if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($wpdb->prefix . 'bisclet_conditions')))
-            && $wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM %i LIKE %s', $wpdb->prefix . 'bisclet_events', $wpdb->esc_like('decision_timestamp')))) {
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Verify the installed custom schema immediately after dbDelta.
+        $conditions_table = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($wpdb->prefix . 'bisclet_conditions')));
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Only mark the migration complete once its column exists in the database.
+        $timestamp_column = $wpdb->get_var($wpdb->prepare('SHOW COLUMNS FROM %i LIKE %s', $wpdb->prefix . 'bisclet_events', $wpdb->esc_like('decision_timestamp')));
+        if ($conditions_table && $timestamp_column) {
+            wp_cache_set_last_changed('bisclet_journal');
             update_option('bisclet_schema', BISCLET_VERSION, false);
         }
     }
@@ -103,7 +107,7 @@ final class Bisclet_Journal {
         ksort($canonical); $canonical['categories'] = $categories;
         $payload_hash = hash('sha256', wp_json_encode($canonical));
         $events = $wpdb->prefix . 'bisclet_events';
-        $old = $wpdb->get_row($wpdb->prepare('SELECT payload_hash, expires_at FROM %i WHERE event_id = %s', $events, $data['event_id']));
+        $old = self::stored_event($data['event_id']);
         if ($old) {
             if (!hash_equals($old->payload_hash, $payload_hash)) {
                 return new WP_Error('bisclet_duplicate', 'Идентификатор уже использован для другого решения.', array('status' => 409));
@@ -132,9 +136,11 @@ final class Bisclet_Journal {
         }
         $snapshots = $wpdb->prefix . 'bisclet_conditions';
         $snapshot = wp_json_encode($conditions, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomically insert one immutable terms snapshot per revision.
         $stored = $wpdb->query($wpdb->prepare('INSERT IGNORE INTO %i (revision, created_at, snapshot) VALUES (%s, %s, %s)', $snapshots, $revision, gmdate('Y-m-d H:i:s'), $snapshot));
         if ($stored === false) { return new WP_Error('bisclet_journal', 'Журнал недоступен.', array('status' => 503)); }
         $expiry = time() + $conditions['days'] * DAY_IN_SECONDS;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Consent is acknowledged only after insertion into the plugin's journal.
         $inserted = $wpdb->insert($events, array(
             'event_id' => $data['event_id'], 'consent_id' => $data['consent_id'],
             'server_timestamp' => gmdate('Y-m-d H:i:s'), 'action' => $data['action'],
@@ -146,11 +152,21 @@ final class Bisclet_Journal {
         ));
         if ($inserted === false) {
             // A concurrent retry may have won the unique event_id insertion.
-            $old = $wpdb->get_row($wpdb->prepare('SELECT payload_hash, expires_at FROM %i WHERE event_id = %s', $events, $data['event_id']));
-            if ($old && hash_equals($old->payload_hash, $payload_hash)) { return self::receipt($data, (int) $old->expires_at); }
+            $old = self::stored_event($data['event_id']);
+            if ($old) {
+                if (hash_equals($old->payload_hash, $payload_hash)) { return self::receipt($data, (int) $old->expires_at); }
+                return new WP_Error('bisclet_duplicate', 'Идентификатор уже использован для другого решения.', array('status' => 409));
+            }
             return new WP_Error('bisclet_journal', 'Не удалось сохранить решение.', array('status' => 503));
         }
+        wp_cache_set_last_changed('bisclet_journal');
         return self::receipt($data, $expiry);
+    }
+
+    private static function stored_event(string $event_id): ?object {
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A receipt must reflect the committed row, including a concurrent retry.
+        return $wpdb->get_row($wpdb->prepare('SELECT payload_hash, expires_at FROM %i WHERE event_id = %s', $wpdb->prefix . 'bisclet_events', $event_id));
     }
 
     private static function receipt(array $data, int $expiry): WP_REST_Response {
@@ -161,9 +177,25 @@ final class Bisclet_Journal {
 
     public static function page(string $consent_id, int $page): array {
         global $wpdb;
-        return $wpdb->get_results($wpdb->prepare("SELECT e.*, c.snapshot FROM %i e LEFT JOIN %i c ON e.revision = c.revision
+        $key = md5(implode(':', array($wpdb->prefix, wp_cache_get_last_changed('bisclet_journal'), $consent_id, $page)));
+        $rows = wp_cache_get($key, 'bisclet_journal');
+        if (false !== $rows) { return $rows; }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Join this page of consent decisions to its immutable terms in the plugin tables.
+        $rows = $wpdb->get_results($wpdb->prepare("SELECT e.*, c.snapshot FROM %i e LEFT JOIN %i c ON e.revision = c.revision
             WHERE (%s = '' OR e.consent_id = %s) ORDER BY COALESCE(e.decision_timestamp, e.server_timestamp) DESC, e.id DESC LIMIT 50 OFFSET %d",
             $wpdb->prefix . 'bisclet_events', $wpdb->prefix . 'bisclet_conditions', $consent_id, $consent_id, (max(1, $page) - 1) * 50));
+        $snapshot_bytes = array_sum(array_map(static fn($row) => strlen($row->snapshot ?? ''), $rows));
+        if ('' === $wpdb->last_error && $snapshot_bytes < 256 * KB_IN_BYTES) {
+            wp_cache_set($key, $rows, 'bisclet_journal', MINUTE_IN_SECONDS);
+        }
+        return $rows;
+    }
+
+    public static function export_batch(string $consent_id, int $last_id): array {
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Stream a batch from the journal by primary key without retaining copies of the export.
+        return $wpdb->get_results($wpdb->prepare("SELECT e.*, c.snapshot FROM %i e LEFT JOIN %i c ON c.revision = e.revision WHERE e.id > %d AND (%s = '' OR e.consent_id = %s) ORDER BY e.id LIMIT 200",
+            $wpdb->prefix . 'bisclet_events', $wpdb->prefix . 'bisclet_conditions', $last_id, $consent_id, $consent_id));
     }
 
     public static function cleanup(): void {
@@ -171,8 +203,10 @@ final class Bisclet_Journal {
         $days = max(1, (int) Bisclet::settings()['retention']);
         $cutoff = gmdate('Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS);
         $events = $wpdb->prefix . 'bisclet_events'; $snapshots = $wpdb->prefix . 'bisclet_conditions';
-        $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE server_timestamp < %s ORDER BY id LIMIT 500', $events, $cutoff));
-        // Keep snapshots as long as any decision references them.
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Delete expired decisions in a bounded batch from the custom journal.
+        $deleted = $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE server_timestamp < %s ORDER BY id LIMIT 500', $events, $cutoff));
+        if ($deleted > 0) { wp_cache_set_last_changed('bisclet_journal'); }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Remove only snapshots with no remaining decision in the database.
         $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE created_at < %s AND revision NOT IN (SELECT revision FROM %i) LIMIT 100', $snapshots, $cutoff, $events));
     }
 }

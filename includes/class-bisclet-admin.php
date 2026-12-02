@@ -64,7 +64,8 @@ final class Bisclet_Admin {
 
     public static function page(): void {
         if (!current_user_can('manage_options')) { return; }
-        $tab = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : 'banner';
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only navigation for an administrator. Settings writes go through options.php.
+        $tab = isset($_GET['tab']) && is_string($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : 'banner';
         if (!in_array($tab, array('banner', 'services', 'journal'), true)) { $tab = 'banner'; }
         echo '<div class="wrap"><h1>Печеньки <small>Bisclet ' . esc_html(BISCLET_VERSION) . '</small></h1><p>Локальное управление согласием и подключениями сайта.</p>';
         settings_errors();
@@ -103,7 +104,8 @@ final class Bisclet_Admin {
         else { echo '<p>Вебвизор, электронная коммерция, рекламные дополнения и Яндекс Тег Менеджер не включаются этим адаптером. Настройки самого счётчика в кабинете Яндекса также требуют проверки.</p>'; }
         submit_button(); echo '</form>';
         if ($tab === 'banner') {
-            echo '<h2>Предпросмотр</h2><p>Откроется сохранённый вариант баннера на сайте. Предпросмотр не сохраняет решения и не загружает управляемые сервисы.</p><a class="button" href="' . esc_url(add_query_arg('bisclet_preview', '1', home_url('/'))) . '" target="_blank" rel="noopener">Посмотреть баннер</a>';
+            $preview_url = add_query_arg('bisclet_preview', wp_create_nonce('bisclet_preview'), home_url('/'));
+            echo '<h2>Предпросмотр</h2><p>Откроется сохранённый вариант баннера на сайте. Предпросмотр не сохраняет решения и не загружает управляемые сервисы.</p><a class="button" href="' . esc_url($preview_url) . '" target="_blank" rel="noopener">Посмотреть баннер</a>';
             echo '<p>Ссылка изменения выбора добавляется в подвал автоматически. Для своего расположения используйте шорткод <code>[bisclet_settings]</code>.</p>';
         } else { self::services(); }
         echo '</div>';
@@ -145,12 +147,27 @@ final class Bisclet_Admin {
         return array_slice(array_unique($found), 0, 30);
     }
 
+    private static function consent_filter(): ?string {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Bookmarkable read-only journal filter. The CSV action separately verifies its nonce.
+        $search = isset($_GET['consent_id']) && is_string($_GET['consent_id']) ? strtolower(sanitize_text_field(wp_unslash($_GET['consent_id']))) : '';
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only an absent or explicitly empty filter selects the full journal.
+        if (isset($_GET['consent_id']) && '' !== $_GET['consent_id'] && !Bisclet_Journal::uuid($search)) {
+            return null;
+        }
+        return $search;
+    }
+
     private static function journal(): void {
-        global $wpdb;
-        $search = isset($_GET['consent_id']) ? sanitize_text_field(wp_unslash($_GET['consent_id'])) : '';
-        $page = max(1, absint($_GET['paged'] ?? 1));
+        $search = self::consent_filter();
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only pagination on the capability-checked journal page.
+        $page = isset($_GET['paged']) && is_string($_GET['paged']) ? sanitize_text_field(wp_unslash($_GET['paged'])) : '';
+        $page = filter_var($page, FILTER_VALIDATE_INT, array('options' => array('min_range' => 1, 'max_range' => intdiv(PHP_INT_MAX, 50)))) ?: 1;
+        echo '<form method="get"><input type="hidden" name="page" value="bisclet"><input type="hidden" name="tab" value="journal"><p><label>Идентификатор согласия <input class="regular-text" name="consent_id" value="' . esc_attr($search ?? '') . '"></label> <button class="button">Найти</button></p></form>';
+        if (null === $search) {
+            echo '<div class="notice notice-error inline"><p>' . esc_html__('Введите идентификатор согласия из журнала.', 'bisclet') . '</p></div>';
+            return;
+        }
         $rows = Bisclet_Journal::page($search, $page);
-        echo '<form method="get"><input type="hidden" name="page" value="bisclet"><input type="hidden" name="tab" value="journal"><p><label>Идентификатор согласия <input class="regular-text" name="consent_id" value="' . esc_attr($search) . '"></label> <button class="button">Найти</button></p></form>';
         echo '<form method="post" action="options.php">'; settings_fields('bisclet');
         echo '<table class="form-table">'; self::input('retention', 'Хранить журнал, дней', 'number'); echo '</table>'; submit_button('Сохранить срок хранения'); echo '</form>';
         echo '<p>Сначала показаны последние решения по часам браузера (UTC). Для старых записей используется время получения сервером. CSV сохраняет порядок поступления и содержит обе даты.</p>';
@@ -176,16 +193,17 @@ final class Bisclet_Admin {
     public static function export(): void {
         if (!current_user_can('manage_options')) { wp_die('Нет доступа.', '', array('response' => 403)); }
         check_admin_referer('bisclet_export');
-        global $wpdb;
-        $search = isset($_GET['consent_id']) ? sanitize_text_field(wp_unslash($_GET['consent_id'])) : '';
+        $search = self::consent_filter();
+        if (null === $search) {
+            wp_die(esc_html__('Введите идентификатор согласия из журнала.', 'bisclet'), '', array('response' => 400));
+        }
         nocache_headers(); header('Content-Type: text/csv; charset=UTF-8'); header('Content-Disposition: attachment; filename="bisclet-journal-' . gmdate('Y-m-d') . '.csv"');
         $output = fopen('php://output', 'w');
         echo "\xEF\xBB\xBF";
         fputcsv($output, array('event_id', 'consent_id', 'server_timestamp_utc', 'action', 'categories', 'revision', 'services_revision', 'notice_revision', 'policy_revision', 'locale', 'conditions_json', 'decision_timestamp_utc'), ',', '"', '');
         $last = 0;
         do {
-            $rows = $wpdb->get_results($wpdb->prepare("SELECT e.*, c.snapshot FROM %i e LEFT JOIN %i c ON c.revision = e.revision WHERE e.id > %d AND (%s = '' OR e.consent_id = %s) ORDER BY e.id LIMIT 200",
-                $wpdb->prefix . 'bisclet_events', $wpdb->prefix . 'bisclet_conditions', $last, $search, $search));
+            $rows = Bisclet_Journal::export_batch($search, $last);
             foreach ($rows as $row) {
                 $last = (int) $row->id;
                 fputcsv($output, array_map(array(__CLASS__, 'csv_cell'), array($row->event_id, $row->consent_id, $row->server_timestamp, $row->action, $row->categories, $row->revision, $row->services_revision, $row->notice_revision, $row->policy_revision, $row->locale, $row->snapshot, $row->decision_timestamp)), ',', '"', '');

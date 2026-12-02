@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Bisclet
  * Description: Offer cookie choices in Russian, keep a local consent journal, and load optional analytics after the visitor agrees.
- * Version: 0.1.2
+ * Version: 0.1.3
  * Requires at least: 6.5
  * Requires PHP: 8.0
  * Author: Ichi
@@ -13,7 +13,7 @@
  */
 
 defined('ABSPATH') || exit;
-define('BISCLET_VERSION', '0.1.2');
+define('BISCLET_VERSION', '0.1.3');
 define('BISCLET_FILE', __FILE__);
 require_once __DIR__ . '/includes/class-bisclet.php';
 require_once __DIR__ . '/includes/class-bisclet-journal.php';

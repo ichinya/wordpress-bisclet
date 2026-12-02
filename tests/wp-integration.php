@@ -30,8 +30,12 @@ try {
     $bad = $d; $bad['categories']['analytics'] = 'true'; check(is_wp_error(Bisclet_Journal::validate($bad)), 'string boolean rejected');
     $bad = $d; $bad['action'] = 'deny'; check(is_wp_error(Bisclet_Journal::validate($bad)), 'contradictory denial rejected');
     $bad = $d; $bad['categories']['other'] = true; check(is_wp_error(Bisclet_Journal::validate($bad)), 'extra category rejected');
+    check(Bisclet_Journal::page($d['consent_id'], 1) === array(), 'empty journal page before first decision');
+    $queries = $wpdb->num_queries;
+    check(Bisclet_Journal::page($d['consent_id'], 1) === array() && $queries === $wpdb->num_queries, 'repeated journal read uses the object cache');
     $response = Bisclet_Journal::record($r);
     check($response instanceof WP_REST_Response && $response->get_data()['recorded'], 'decision committed and acknowledged');
+    check(array_column(Bisclet_Journal::page($d['consent_id'], 1), 'event_id') === array($d['event_id']), 'new decision invalidates a cached empty journal page');
     $replay = Bisclet_Journal::record($r); check($replay->get_data() === $response->get_data(), 'idempotent replay keeps original expiry');
     check((int) $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}bisclet_events") === 1, 'replay creates one row');
     // Simulate the 0.1.0 schema with an existing decision and its original hash.
@@ -72,7 +76,9 @@ try {
     check($sanitized['counter'] === $settings['counter'] && $sanitized['days'] === 730 && $sanitized['policy_url'] === '', 'settings sanitized and invalid counter preserved');
     $wpdb->query("UPDATE {$wpdb->prefix}bisclet_events SET server_timestamp='2000-01-01 00:00:00'");
     $wpdb->query("UPDATE {$wpdb->prefix}bisclet_conditions SET created_at='2000-01-01 00:00:00'");
+    check(count(Bisclet_Journal::page($d['consent_id'], 1)) === 1, 'journal page populated before retention cleanup');
     Bisclet_Journal::cleanup();
+    check(Bisclet_Journal::page($d['consent_id'], 1) === array(), 'retention cleanup invalidates cached journal pages');
     check((int) $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}bisclet_events") === 0, 'retention deletes expired decisions');
     check((int) $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}bisclet_conditions") === 0, 'retention removes unreferenced old snapshots');
     echo "OK $checks integration checks\n";

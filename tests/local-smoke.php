@@ -17,10 +17,19 @@ try {
     foreach (array('banner', 'services', 'journal') as $tab) {
         $_GET['tab'] = $tab; ob_start(); Bisclet_Admin::page(); $html = ob_get_clean();
         if (strlen($html) < 500 || strpos($html, 'Печеньки') === false) { throw new RuntimeException('Admin page failed: ' . $tab); }
+        if ($tab === 'banner' && (!preg_match('/[?&]bisclet_preview=([a-z0-9]+)/i', $html, $match) || !wp_verify_nonce($match[1], 'bisclet_preview'))) {
+            throw new RuntimeException('Administrator preview link is missing its session nonce.');
+        }
         echo "PASS admin render: $tab\n";
     }
+    $_GET['consent_id'] = array('invalid');
+    ob_start(); Bisclet_Admin::page(); $html = ob_get_clean();
+    if (!str_contains($html, 'Введите идентификатор') || str_contains($html, 'bisclet_export')) {
+        throw new RuntimeException('Malformed journal filter must show a validation message and omit the export link.');
+    }
+    echo "PASS signed preview link and invalid journal filter\n";
     echo 'PASS active plugin; managed services: ' . count(Bisclet::services()) . "\n";
-} finally { wp_set_current_user($previous); unset($_GET['tab']); }
+} finally { wp_set_current_user($previous); unset($_GET['tab'], $_GET['consent_id']); }
 if (in_array('--deactivate', $argv, true)) {
     deactivate_plugins('bisclet/bisclet.php');
     echo "PASS plugin returned to inactive state\n";

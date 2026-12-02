@@ -12,6 +12,8 @@ if ($path === '/decision') {
     echo json_encode(array('event_id' => $data['event_id'], 'revision' => $data['revision'], 'recorded' => true, 'expires_at' => time() + 180 * 86400)); exit;
 }
 define('ABSPATH', __DIR__);
+function is_feed() { return false; }
+function is_trackback() { return false; }
 function get_option($key, $default = false) { return $default; }
 function apply_filters($name, $value) {
     if ($name === 'bisclet_services') {
