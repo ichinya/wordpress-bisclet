@@ -20,4 +20,10 @@
 
 ## После одобрения
 
-Скопируйте содержимое папки `bisclet/` из одобренного ZIP в SVN `trunk/`. Создайте тег `tags/0.1.3/` из той же версии. Два снимка из `wordpress-org-assets/` предназначены для верхнеуровневой SVN-папки `assets/`. Нумерация соответствует разделу Screenshots в `readme.txt`. [Руководство по SVN](https://developer.wordpress.org/plugins/wordpress-org/how-to-use-subversion/)
+GitHub Actions публикует Bisclet через workflow `WordPress.org SVN`. Для репозитория GitHub нужен Actions secret `WPORG_SVN_PASSWORD` с отдельным SVN-паролем учётной записи `Ichi-nya`.
+
+- Push в `main` синхронизирует содержимое установочного ZIP с SVN `trunk/`, а снимки из `wordpress-org-assets/` — с верхнеуровневым каталогом SVN `assets/`. При существующем релизе `Stable tag` продолжает указывать на него.
+- Для выпуска укажите одну версию в `bisclet.php`, `package.json`, `package-lock.json` и `readme.txt`. После успешной сборки `main` поставьте на проверенный коммит Git-тег, например `v0.1.3`, и отправьте его в GitHub. CI опубликует именно содержимое этого коммита в SVN `tags/0.1.3/` и обновит `Stable tag`.
+- Pull request запускает тесты и проверку сборки. Публикация выполняется только при push. Повторный запуск с теми же файлами сохраняет существующую SVN-ревизию.
+
+[Руководство WordPress.org по SVN](https://developer.wordpress.org/plugins/wordpress-org/how-to-use-subversion/)

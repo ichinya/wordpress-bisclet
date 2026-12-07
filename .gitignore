@@ -4,3 +4,4 @@ playwright-report/
 *.zip
 .env
 vendor/
+__pycache__/

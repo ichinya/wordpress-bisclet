@@ -1,0 +1,74 @@
+name: WordPress.org SVN
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*', '[0-9]*']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    if: github.event.deleted != true
+    uses: ./.github/workflows/test.yml
+
+  publish:
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: ${{ github.event_name == 'push' && 'wordpress-org-deploy' || format('wordpress-org-check-{0}', github.ref) }}
+      queue: max
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Test release against a disposable SVN repository
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --yes --no-install-recommends subversion
+          python3 -m unittest discover -s tests -p 'test_svn_deploy.py' -v
+
+      - name: Build and unpack the installable ZIP
+        id: build
+        shell: pwsh
+        run: |
+          $archive = & ./scripts/package.ps1
+          $version = (Get-Content -Raw ./package.json | ConvertFrom-Json).version
+          $destination = Join-Path $env:RUNNER_TEMP 'release'
+          Expand-Archive -LiteralPath $archive -DestinationPath $destination
+          $package = Join-Path $destination 'bisclet'
+          if ((Get-Content "$package/bisclet.php" -Raw) -notmatch "(?m)^ \* Version: $([regex]::Escape($version))\s*$") {
+            throw 'The package.json version must match the plugin header.'
+          }
+          "archive=$archive" >> $env:GITHUB_OUTPUT
+          "package=$package" >> $env:GITHUB_OUTPUT
+
+      - name: Validate release files, version and directory screenshots
+        env:
+          PACKAGE: ${{ steps.build.outputs.package }}
+        run: python3 scripts/svn_deploy.py validate --package "$PACKAGE" --ref "$GITHUB_REF" --commit "$GITHUB_SHA" --directory-assets wordpress-org-assets
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: bisclet-${{ github.sha }}
+          path: ${{ steps.build.outputs.archive }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish to WordPress.org
+        if: github.event_name == 'push'
+        env:
+          WPORG_SVN_PASSWORD: ${{ secrets.WPORG_SVN_PASSWORD }}
+          PACKAGE: ${{ steps.build.outputs.package }}
+        run: |
+          images=()
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            images=(--directory-assets wordpress-org-assets)
+          fi
+          python3 scripts/svn_deploy.py deploy --package "$PACKAGE" --ref "$GITHUB_REF" --commit "$GITHUB_SHA" "${images[@]}"

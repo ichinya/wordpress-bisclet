@@ -1,5 +1,11 @@
 name: Tests
-on: [push, pull_request]
+on:
+  workflow_call:
+  push:
+    branches-ignore: [main]
+    tags-ignore: ['v*', '[0-9]*']
+  pull_request:
+    branches-ignore: [main]
 permissions:
   contents: read
 jobs:

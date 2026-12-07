@@ -1,0 +1,7 @@
+# Keep the license bytes distributed in the reviewed WordPress.org ZIP.
+LICENSE -text whitespace=cr-at-eol
+*.php text eol=lf
+*.css text eol=lf
+*.js text eol=lf
+readme.txt text eol=lf
+*.png binary
