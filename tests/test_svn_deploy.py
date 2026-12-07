@@ -27,6 +27,9 @@ def package(root, version, text="fixture"):
     (root / "assets").mkdir()
     for name in ("consent.js", "consent.css"):
         (root / "assets" / name).write_bytes(b"/* fixture */")
+    (root / "languages").mkdir()
+    for name in ("bisclet.pot", "bisclet-ru_RU.po", "bisclet-ru_RU.mo", "bisclet-ru_RU.l10n.php"):
+        (root / "languages" / name).write_bytes(b"fixture")
     (root / "LICENSE").write_text("GPL-2.0-or-later\n", encoding="utf-8")
     (root / "includes").mkdir(exist_ok=True)
     (root / "includes/example.php").write_text("<?php // " + text + "\n", encoding="utf-8")

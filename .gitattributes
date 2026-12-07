@@ -5,3 +5,6 @@ LICENSE -text whitespace=cr-at-eol
 *.js text eol=lf
 readme.txt text eol=lf
 *.png binary
+*.mo binary
+*.po text eol=lf
+*.pot text eol=lf

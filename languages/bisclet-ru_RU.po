@@ -1,0 +1,496 @@
+# Copyright (C) 2026 Ichi
+# This file is distributed under the GPL-2.0-or-later.
+msgid ""
+msgstr ""
+"Project-Id-Version: Bisclet 0.1.4\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/bisclet\n"
+"Last-Translator: Ichi\n"
+"Language-Team: Russian\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2026-12-07T12:17:29+05:00\n"
+"PO-Revision-Date: 2026-12-07 07:17+0000\n"
+"X-Generator: WP-CLI 2.12.0\n"
+"X-Domain: bisclet\n"
+"Language: ru_RU\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#. Plugin Name of the plugin
+#: bisclet.php
+#: includes/class-bisclet-admin.php:7
+#: includes/class-bisclet-admin.php:76
+msgid "Bisclet"
+msgstr "Печеньки"
+
+#. Description of the plugin
+#: bisclet.php
+msgid "Offer cookie choices, keep a local consent journal, and load optional analytics after the visitor agrees."
+msgstr "Предлагайте посетителям выбрать настройки cookie, храните журнал согласий на сайте и подключайте аналитику с разрешения посетителя."
+
+#. Author of the plugin
+#: bisclet.php
+msgid "Ichi"
+msgstr "Ichi"
+
+#. Author URI of the plugin
+#: bisclet.php
+msgid "https://profiles.wordpress.org/ichi-nya/"
+msgstr "https://profiles.wordpress.org/ichi-nya/"
+
+#. translators: 1: browser choice lifetime in days, 2: journal retention in days.
+#: includes/class-bisclet-admin.php:13
+#, php-format
+msgid "We store your cookie choice in your browser for %1$d days. The site keeps a random identifier, your category choices, the time, and the version of the terms in its journal for %2$d days. You can change your choice using the “Cookie settings” button."
+msgstr "Мы сохраняем ваш выбор cookie в браузере на %1$d дней. Журнал сайта хранит случайный идентификатор, выбор категорий, время и версию условий в течение %2$d дней. Вы можете изменить решение через кнопку «Настройки cookie»."
+
+#: includes/class-bisclet-admin.php:15
+msgid "If you allow analytics, your browser connects to Yandex Metrica. The service may receive the page URL, referrer, IP address, browser details, and cookie identifiers to measure site traffic."
+msgstr "После разрешения аналитики браузер подключается к Яндекс Метрике. Сервис может получить адрес страницы, источник перехода, IP-адрес, сведения о браузере и идентификаторы cookie для статистики посещений."
+
+#: includes/class-bisclet-admin.php:21
+msgid "Settings"
+msgstr "Настройки"
+
+#: includes/class-bisclet-admin.php:46
+msgid "The counter ID must contain 1 to 15 digits and start with a nonzero digit."
+msgstr "Номер счётчика должен содержать от 1 до 15 цифр и не начинаться с нуля."
+
+#: includes/class-bisclet-admin.php:76
+msgid "Manage cookie consent and optional services on this site."
+msgstr "Локальное управление согласием и подключениями сайта."
+
+#: includes/class-bisclet-admin.php:79
+msgid "The liliadna-fox theme has its own mandatory consent screen. It skips the hooks that display the banner and restricts REST access for visitors who have not accepted the old terms. Coordinate the replacement of the old cookie mechanism before enabling Bisclet. Configure age verification separately."
+msgstr "В теме liliadna-fox включён собственный обязательный экран согласия. Он не выводит хуки баннера и ограничивает REST для посетителей без старого согласия. Для отдельного внедрения Печенек сначала согласуйте замену старого cookie-механизма; проверку возраста 18+ настраивают отдельно."
+
+#: includes/class-bisclet-admin.php:83
+msgid "The .htaccess file redirects visitors with the liliadna_access_test cookie to consent-test.html. This happens before WordPress loads and can hide the banner and the plugin’s REST endpoint."
+msgstr "В .htaccess обнаружен тестовый переход на consent-test.html по cookie liliadna_access_test. Он выполняется до WordPress и может скрывать баннер и REST-маршрут плагина."
+
+#: includes/class-bisclet-admin.php:85
+msgid "Enter separate URLs for the privacy policy and consent statement, then save the full text of both documents. Visitors can allow optional services once both documents are ready."
+msgstr "Укажите разные ссылки на политику и согласие и сохраните полные тексты обоих документов. До этого разрешение дополнительных сервисов недоступно."
+
+#: includes/class-bisclet-admin.php:87
+msgid "Banner and documents"
+msgstr "Баннер и документы"
+
+#: includes/class-bisclet-admin.php:87
+msgid "Services"
+msgstr "Сервисы"
+
+#: includes/class-bisclet-admin.php:87
+msgid "Journal"
+msgstr "Журнал"
+
+#: includes/class-bisclet-admin.php:95
+msgid "Heading"
+msgstr "Заголовок"
+
+#: includes/class-bisclet-admin.php:95
+msgid "Banner text"
+msgstr "Текст баннера"
+
+#: includes/class-bisclet-admin.php:96
+msgid "Button color"
+msgstr "Цвет кнопки"
+
+#: includes/class-bisclet-admin.php:97
+msgid "Position"
+msgstr "Расположение"
+
+#: includes/class-bisclet-admin.php:97
+msgid "Bottom"
+msgstr "Снизу"
+
+#: includes/class-bisclet-admin.php:97
+msgid "Top"
+msgstr "Сверху"
+
+#: includes/class-bisclet-admin.php:98
+msgid "Remember choices for (days)"
+msgstr "Срок выбора, дней"
+
+#: includes/class-bisclet-admin.php:99
+msgid "Privacy policy URL"
+msgstr "Ссылка на политику"
+
+#: includes/class-bisclet-admin.php:99
+msgid "Consent statement URL"
+msgstr "Ссылка на отдельное согласие"
+
+#: includes/class-bisclet-admin.php:100
+msgid "Full privacy policy"
+msgstr "Полный текст политики"
+
+#: includes/class-bisclet-admin.php:100
+msgid "Full consent statement"
+msgstr "Полный текст согласия"
+
+#: includes/class-bisclet-admin.php:101
+msgid "Banner and consent version"
+msgstr "Версия баннера и согласия"
+
+#: includes/class-bisclet-admin.php:101
+msgid "Privacy policy version"
+msgstr "Версия политики"
+
+#: includes/class-bisclet-admin.php:103
+msgid "Metrica counter ID"
+msgstr "Номер счётчика Метрики"
+
+#: includes/class-bisclet-admin.php:104
+msgid "Click maps"
+msgstr "Карта кликов"
+
+#: includes/class-bisclet-admin.php:104
+msgid "Link tracking"
+msgstr "Отслеживание переходов по ссылкам"
+
+#: includes/class-bisclet-admin.php:105
+msgid "Enable after the visitor allows analytics"
+msgstr "Включить после разрешения аналитики"
+
+#: includes/class-bisclet-admin.php:109
+msgid "Increase the relevant version when the purposes or documents change materially. Correcting a typo or changing a color preserves existing choices. The document text in the snapshot should match the linked pages."
+msgstr "При существенном изменении целей или документов увеличьте соответствующую версию. Исправление опечатки или изменение цвета не сбрасывает выбор. Тексты документов в снимке должны совпадать с опубликованными по ссылкам."
+
+#: includes/class-bisclet-admin.php:110
+msgid "This adapter does not enable Session Replay, ecommerce, advertising extensions, or Yandex Tag Manager. Check the counter settings in your Yandex account as well."
+msgstr "Вебвизор, электронная коммерция, рекламные дополнения и Яндекс Тег Менеджер не включаются этим адаптером. Настройки самого счётчика в кабинете Яндекса также требуют проверки."
+
+#: includes/class-bisclet-admin.php:114
+msgid "Preview"
+msgstr "Предпросмотр"
+
+#: includes/class-bisclet-admin.php:114
+msgid "Preview the saved banner on your site. The preview does not record choices or load managed services."
+msgstr "Откроется сохранённый вариант баннера на сайте. Предпросмотр не сохраняет решения и не загружает управляемые сервисы."
+
+#: includes/class-bisclet-admin.php:114
+msgid "Preview banner"
+msgstr "Посмотреть баннер"
+
+#. translators: %s: settings shortcode displayed as code.
+#: includes/class-bisclet-admin.php:117
+#, php-format
+msgid "A link to change cookie settings appears in the footer. To place it elsewhere, use the shortcode %s."
+msgstr "Ссылка изменения выбора добавляется в подвал автоматически. Для своего расположения используйте шорткод %s."
+
+#: includes/class-bisclet-admin.php:125
+msgid "Managed services"
+msgstr "Управляемые подключения"
+
+#: includes/class-bisclet-admin.php:125
+msgid "Service"
+msgstr "Сервис"
+
+#: includes/class-bisclet-admin.php:125
+msgid "Category and purpose"
+msgstr "Категория и цель"
+
+#: includes/class-bisclet-admin.php:125
+msgid "Domains"
+msgstr "Домены"
+
+#: includes/class-bisclet-admin.php:125
+msgid "How it stops"
+msgstr "Остановка"
+
+#: includes/class-bisclet-admin.php:129
+msgid "No optional services are configured."
+msgstr "Дополнительные сервисы не настроены."
+
+#: includes/class-bisclet-admin.php:130
+msgid "Diagnostics"
+msgstr "Диагностика"
+
+#: includes/class-bisclet-admin.php:130
+msgid "Bisclet checks the active theme, widgets, and plugins for known Metrica, Google, and VK signatures. Inspect any sources listed here. The check covers only these signatures and cannot inspect the contents of a tag manager container."
+msgstr "Проверяются известные сигнатуры Метрики, Google и VK в активной теме, виджетах и обычных плагинах. Результат — повод проверить источник; это не полный аудит сайта или содержимого GTM."
+
+#. translators: %s: browser console command displayed as code.
+#: includes/class-bisclet-admin.php:134
+#, php-format
+msgid "No known signatures were found in the sources checked. To check your browser, open the site and run %s."
+msgstr "Известные сигнатуры в проверенных источниках не обнаружены. Для проверки браузера откройте сайт и вызовите %s."
+
+#: includes/class-bisclet-admin.php:137
+msgid "Remove duplicate integrations from the listed sources. Bisclet manages only services in its registry."
+msgstr "Удалите дублирующие подключения из указанных источников. Плагин управляет только своим реестром."
+
+#. translators: %s: name of the directory being checked.
+#: includes/class-bisclet-admin.php:159
+#, php-format
+msgid "Unable to inspect source: %s"
+msgstr "Источник недоступен для проверки: %s"
+
+#: includes/class-bisclet-admin.php:163
+msgid "Widgets: text or HTML"
+msgstr "Виджеты: текст или HTML"
+
+#: includes/class-bisclet-admin.php:182
+msgid "Consent ID"
+msgstr "Идентификатор согласия"
+
+#: includes/class-bisclet-admin.php:182
+msgid "Search"
+msgstr "Найти"
+
+#: includes/class-bisclet-admin.php:184
+#: includes/class-bisclet-admin.php:215
+msgid "Enter a consent ID from the journal."
+msgstr "Введите идентификатор согласия из журнала."
+
+#: includes/class-bisclet-admin.php:189
+msgid "Keep journal entries for (days)"
+msgstr "Хранить журнал, дней"
+
+#: includes/class-bisclet-admin.php:189
+msgid "Save retention period"
+msgstr "Сохранить срок хранения"
+
+#: includes/class-bisclet-admin.php:190
+msgid "The newest choices appear first, using the browser time (UTC). For older entries, the journal uses the time the server received them. The CSV lists entries in the order received and includes both timestamps."
+msgstr "Сначала показаны последние решения по часам браузера (UTC). Для старых записей используется время получения сервером. CSV сохраняет порядок поступления и содержит обе даты."
+
+#: includes/class-bisclet-admin.php:191
+msgid "WP-Cron removes up to 500 expired choices per run. Each snapshot is kept until its last journal entry is removed."
+msgstr "WP-Cron удаляет до 500 просроченных решений за один запуск. Снимки сохраняются до удаления последней связанной записи."
+
+#: includes/class-bisclet-admin.php:193
+msgid "Export CSV with terms"
+msgstr "Экспорт CSV с условиями"
+
+#: includes/class-bisclet-admin.php:193
+msgid "Chosen / received (UTC)"
+msgstr "Выбор / получение, UTC"
+
+#: includes/class-bisclet-admin.php:193
+msgid "Decision"
+msgstr "Решение"
+
+#: includes/class-bisclet-admin.php:193
+msgid "Categories"
+msgstr "Категории"
+
+#: includes/class-bisclet-admin.php:193
+msgid "Identifiers"
+msgstr "Идентификаторы"
+
+#: includes/class-bisclet-admin.php:193
+msgid "Terms"
+msgstr "Условия"
+
+#: includes/class-bisclet-admin.php:196
+msgid "Consent:"
+msgstr "Согласие:"
+
+#: includes/class-bisclet-admin.php:196
+msgid "Event:"
+msgstr "Событие:"
+
+#: includes/class-bisclet-admin.php:198
+msgid "No choices have been recorded yet."
+msgstr "Решений пока нет."
+
+#: includes/class-bisclet-admin.php:200
+msgid "← Previous"
+msgstr "← Предыдущие"
+
+#: includes/class-bisclet-admin.php:201
+msgid "Next →"
+msgstr "Следующие →"
+
+#: includes/class-bisclet-admin.php:211
+msgid "Access denied."
+msgstr "Нет доступа."
+
+#: includes/class-bisclet-journal.php:64
+msgid "Send a JSON request from this site."
+msgstr "Требуется JSON-запрос с этого сайта."
+
+#: includes/class-bisclet-journal.php:81
+msgid "Invalid decision."
+msgstr "Некорректное решение."
+
+#: includes/class-bisclet-journal.php:87
+#: includes/class-bisclet-journal.php:91
+msgid "Invalid decision time."
+msgstr "Некорректное время выбора."
+
+#: includes/class-bisclet-journal.php:95
+msgid "A refusal cannot enable optional categories."
+msgstr "Отказ не может разрешать дополнительные категории."
+
+#: includes/class-bisclet-journal.php:113
+#: includes/class-bisclet-journal.php:158
+msgid "This identifier has already been used for a different decision."
+msgstr "Идентификатор уже использован для другого решения."
+
+#: includes/class-bisclet-journal.php:121
+msgid "Try again later."
+msgstr "Повторите попытку позже."
+
+#: includes/class-bisclet-journal.php:126
+#: includes/class-bisclet.php:99
+msgid "The terms have changed. Reload the page."
+msgstr "Условия изменились. Обновите страницу."
+
+#: includes/class-bisclet-journal.php:131
+msgid "This category is not in use."
+msgstr "Категория не используется."
+
+#: includes/class-bisclet-journal.php:135
+msgid "The administrator has not configured the documents yet."
+msgstr "Администратор ещё не настроил документы."
+
+#: includes/class-bisclet-journal.php:141
+msgid "The journal is unavailable."
+msgstr "Журнал недоступен."
+
+#: includes/class-bisclet-journal.php:160
+msgid "The decision could not be saved."
+msgstr "Не удалось сохранить решение."
+
+#: includes/class-bisclet.php:25
+#: includes/class-bisclet.php:150
+msgid "Cookie settings"
+msgstr "Настройки cookie"
+
+#: includes/class-bisclet.php:26
+msgid "We use essential cookies to run this site. Optional services load only with your permission. You can change your choice at any time."
+msgstr "Мы используем необходимые cookie для работы сайта. Дополнительные сервисы подключаются только с вашего разрешения. Вы можете изменить решение в любое время."
+
+#: includes/class-bisclet.php:43
+msgid "Site traffic statistics, click maps, and link tracking"
+msgstr "Статистика посещений сайта, карта кликов, переходы по ссылкам"
+
+#: includes/class-bisclet.php:44
+msgid "Site traffic statistics and click maps"
+msgstr "Статистика посещений сайта, карта кликов"
+
+#: includes/class-bisclet.php:45
+msgid "Site traffic statistics and link tracking"
+msgstr "Статистика посещений сайта, переходы по ссылкам"
+
+#: includes/class-bisclet.php:46
+msgid "Site traffic statistics"
+msgstr "Статистика посещений сайта"
+
+#: includes/class-bisclet.php:49
+msgid "Yandex Metrica"
+msgstr "Яндекс Метрика"
+
+#: includes/class-bisclet.php:98
+msgid "Your latest choice has not been confirmed. Check the categories and save again."
+msgstr "Новый выбор ещё не подтверждён. Проверьте категории и повторите сохранение."
+
+#: includes/class-bisclet.php:100
+msgid "Your choice could not be recorded."
+msgstr "Не удалось записать выбор."
+
+#: includes/class-bisclet.php:101
+msgid "The server did not confirm your choice."
+msgstr "Сервер не подтвердил запись."
+
+#: includes/class-bisclet.php:102
+msgid "Preview mode: choices are not saved and services are not started."
+msgstr "Предпросмотр: выбор не сохраняется, сервисы не запускаются."
+
+#: includes/class-bisclet.php:103
+msgid "The documents are not ready yet. Optional services are off."
+msgstr "Документы ещё не настроены. Дополнительные сервисы выключены."
+
+#: includes/class-bisclet.php:104
+msgid "Saving your choice…"
+msgstr "Сохраняем ваш выбор…"
+
+#: includes/class-bisclet.php:105
+msgid "Optional services are off. Saving your choice…"
+msgstr "Дополнительные сервисы выключены. Сохраняем выбор…"
+
+#: includes/class-bisclet.php:106
+msgid "Your choice has been saved."
+msgstr "Выбор сохранён."
+
+#: includes/class-bisclet.php:107
+msgid "Your choice applies to this page. Your browser blocked storage."
+msgstr "Выбор действует на этой странице: браузер запретил сохранение."
+
+#. translators: %s: reason the server could not record the choice.
+#: includes/class-bisclet.php:109
+#, php-format
+msgid "Your new permission has not taken effect. %s Try again when the connection is restored."
+msgstr "Новое разрешение не применено. %s Повторите выбор после восстановления связи."
+
+#. translators: %s: reason the server could not record the choice.
+#: includes/class-bisclet.php:111
+#, php-format
+msgid "Your refusal is in effect. %s Recording will be retried up to twice."
+msgstr "Отказ действует. %s Запись будет повторена до двух раз."
+
+#: includes/class-bisclet.php:112
+msgid "Bisclet detected a Metrica counter loaded outside the plugin."
+msgstr "Обнаружено подключение Метрики вне управления Печенек."
+
+#: includes/class-bisclet.php:113
+msgid "Metrica did not respond."
+msgstr "Метрика не ответила."
+
+#: includes/class-bisclet.php:114
+msgid "Metrica could not be loaded."
+msgstr "Не удалось загрузить Метрику."
+
+#: includes/class-bisclet.php:135
+msgid "Open a new preview link from the plugin settings."
+msgstr "Откройте новую ссылку предпросмотра из настроек плагина."
+
+#: includes/class-bisclet.php:159
+msgid "Close settings"
+msgstr "Закрыть настройки"
+
+#: includes/class-bisclet.php:162
+msgid "Essential"
+msgstr "Необходимые"
+
+#: includes/class-bisclet.php:162
+msgid "These cookies keep the site running, let you sign in, and remember your choice. They are always on."
+msgstr "Работа сайта, вход в аккаунт и сохранение вашего выбора. Всегда включены."
+
+#: includes/class-bisclet.php:163
+msgid "Analytics"
+msgstr "Аналитика"
+
+#: includes/class-bisclet.php:163
+msgid "Marketing"
+msgstr "Маркетинг"
+
+#: includes/class-bisclet.php:170
+msgid "Save choices"
+msgstr "Сохранить выбор"
+
+#: includes/class-bisclet.php:171
+msgid "Withdraw consent"
+msgstr "Отозвать разрешение"
+
+#: includes/class-bisclet.php:173
+msgid "Essential only"
+msgstr "Только необходимые"
+
+#: includes/class-bisclet.php:173
+msgid "Customize"
+msgstr "Настроить"
+
+#: includes/class-bisclet.php:173
+msgid "Allow all"
+msgstr "Разрешить все"
+
+#: includes/class-bisclet.php:175
+msgid "Privacy policy"
+msgstr "Политика конфиденциальности"
+
+#: includes/class-bisclet.php:176
+msgid "Consent statement"
+msgstr "Текст согласия"

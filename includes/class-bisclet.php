@@ -22,8 +22,8 @@ final class Bisclet {
 
     public static function defaults(): array {
         return array(
-            'title' => 'Настройки cookie',
-            'text' => 'Мы используем необходимые cookie для работы сайта. Дополнительные сервисы подключаются только с вашего разрешения. Вы можете изменить решение в любое время.',
+            'title' => __('Cookie settings', 'bisclet'),
+            'text' => __('We use essential cookies to run this site. Optional services load only with your permission. You can change your choice at any time.', 'bisclet'),
             'notice_revision' => '1', 'policy_revision' => '1',
             'policy_url' => '', 'consent_url' => '', 'policy_text' => '', 'consent_text' => '',
             'days' => 180, 'retention' => 365, 'color' => '#25634a', 'position' => 'bottom',
@@ -39,9 +39,15 @@ final class Bisclet {
         $s = self::settings();
         $services = array();
         if (preg_match('/^[1-9][0-9]{0,14}$/D', (string) $s['counter'])) {
+            $purpose = match (true) {
+                $s['clickmap'] && $s['track_links'] => __('Site traffic statistics, click maps, and link tracking', 'bisclet'),
+                (bool) $s['clickmap'] => __('Site traffic statistics and click maps', 'bisclet'),
+                (bool) $s['track_links'] => __('Site traffic statistics and link tracking', 'bisclet'),
+                default => __('Site traffic statistics', 'bisclet'),
+            };
             $services['metrica'] = array(
-                'id' => 'metrica', 'name' => 'Яндекс Метрика', 'category' => 'analytics',
-                'purpose' => 'Статистика посещений сайта' . ($s['clickmap'] ? ', карта кликов' : '') . ($s['track_links'] ? ', переходы по ссылкам' : ''),
+                'id' => 'metrica', 'name' => __('Yandex Metrica', 'bisclet'), 'category' => 'analytics',
+                'purpose' => $purpose,
                 'domains' => array('mc.yandex.ru', 'mc.yandex.com'),
                 'cookies' => array('_ym_*', 'yabs-sid'), 'storage' => array('_ym*'),
                 'revision' => '1', 'stop' => 'destruct + reload',
@@ -87,6 +93,28 @@ final class Bisclet {
         return $s['policy_url'] && $s['consent_url'] && $s['policy_url'] !== $s['consent_url'] && trim($s['policy_text']) !== '' && trim($s['consent_text']) !== '';
     }
 
+    public static function messages(): array {
+        return array(
+            'unconfirmed' => __('Your latest choice has not been confirmed. Check the categories and save again.', 'bisclet'),
+            'changed' => __('The terms have changed. Reload the page.', 'bisclet'),
+            'recordFailed' => __('Your choice could not be recorded.', 'bisclet'),
+            'noReceipt' => __('The server did not confirm your choice.', 'bisclet'),
+            'preview' => __('Preview mode: choices are not saved and services are not started.', 'bisclet'),
+            'documentsMissing' => __('The documents are not ready yet. Optional services are off.', 'bisclet'),
+            'saving' => __('Saving your choice…', 'bisclet'),
+            'savingRefusal' => __('Optional services are off. Saving your choice…', 'bisclet'),
+            'saved' => __('Your choice has been saved.', 'bisclet'),
+            'pageOnly' => __('Your choice applies to this page. Your browser blocked storage.', 'bisclet'),
+            /* translators: %s: reason the server could not record the choice. */
+            'grantFailed' => __('Your new permission has not taken effect. %s Try again when the connection is restored.', 'bisclet'),
+            /* translators: %s: reason the server could not record the choice. */
+            'refusalActive' => __('Your refusal is in effect. %s Recording will be retried up to twice.', 'bisclet'),
+            'externalCounter' => __('Bisclet detected a Metrica counter loaded outside the plugin.', 'bisclet'),
+            'timeout' => __('Metrica did not respond.', 'bisclet'),
+            'loadFailed' => __('Metrica could not be loaded.', 'bisclet'),
+        );
+    }
+
     public static function config(): array {
         $conditions = self::conditions();
         return array(
@@ -95,7 +123,7 @@ final class Bisclet {
             'days' => $conditions['days'], 'locale' => $conditions['locale'],
             'services' => array_values($conditions['services']), 'documentsReady' => (bool) self::documents_ready(),
             'storageKey' => 'bisclet:' . substr(hash('sha256', home_url('/')), 0, 12),
-            'preview' => self::$preview,
+            'preview' => self::$preview, 'messages' => self::messages(),
         );
     }
 
@@ -104,7 +132,7 @@ final class Bisclet {
         nocache_headers();
         $nonce = is_string($_GET['bisclet_preview']) ? sanitize_text_field(wp_unslash($_GET['bisclet_preview'])) : '';
         if (!current_user_can('manage_options') || !wp_verify_nonce($nonce, 'bisclet_preview')) {
-            wp_die(esc_html__('Откройте новую ссылку предпросмотра из настроек плагина.', 'bisclet'), '', array('response' => 403));
+            wp_die(esc_html__('Open a new preview link from the plugin settings.', 'bisclet'), '', array('response' => 403));
         }
         self::$preview = true;
     }
@@ -119,7 +147,7 @@ final class Bisclet {
     }
 
     public static function shortcode(): string {
-        return '<button type="button" class="bisclet-open" data-bisclet-open>Настройки cookie</button>';
+        return '<button type="button" class="bisclet-open" data-bisclet-open>' . esc_html__('Cookie settings', 'bisclet') . '</button>';
     }
 
     public static function markup(): void {
@@ -128,24 +156,24 @@ final class Bisclet {
         ?>
         <div id="bisclet" class="bisclet bisclet-<?php echo esc_attr($s['position']); ?>" style="--bisclet-accent:<?php echo esc_attr($s['color']); ?>" hidden>
             <section class="bisclet-panel" role="region" aria-labelledby="bisclet-title">
-                <div class="bisclet-heading"><span class="bisclet-mark" aria-hidden="true">◌</span><h2 id="bisclet-title"><?php echo esc_html($s['title']); ?></h2><button type="button" data-bisclet-close aria-label="Закрыть настройки">×</button></div>
+                <div class="bisclet-heading"><span class="bisclet-mark" aria-hidden="true">◌</span><h2 id="bisclet-title"><?php echo esc_html($s['title']); ?></h2><button type="button" data-bisclet-close aria-label="<?php esc_attr_e('Close settings', 'bisclet'); ?>">×</button></div>
                 <p><?php echo esc_html($s['text']); ?></p>
                 <div id="bisclet-details" hidden>
-                    <div class="bisclet-category"><label><input type="checkbox" checked disabled> <strong>Необходимые</strong></label><p>Работа сайта, вход в аккаунт и сохранение вашего выбора. Всегда включены.</p></div>
-                    <?php foreach (array('analytics' => 'Аналитика', 'marketing' => 'Маркетинг') as $category => $label) :
+                    <div class="bisclet-category"><label><input type="checkbox" checked disabled> <strong><?php esc_html_e('Essential', 'bisclet'); ?></strong></label><p><?php esc_html_e('These cookies keep the site running, let you sign in, and remember your choice. They are always on.', 'bisclet'); ?></p></div>
+                    <?php foreach (array('analytics' => __('Analytics', 'bisclet'), 'marketing' => __('Marketing', 'bisclet')) as $category => $label) :
                         $members = array_filter($services, static fn($item) => $item['category'] === $category);
                         if (!$members) { continue; } ?>
                         <div class="bisclet-category"><label><input type="checkbox" data-bisclet-category="<?php echo esc_attr($category); ?>"> <strong><?php echo esc_html($label); ?></strong></label>
                             <ul><?php foreach ($members as $service) : ?><li><strong><?php echo esc_html($service['name']); ?></strong> — <?php echo esc_html($service['purpose']); ?></li><?php endforeach; ?></ul>
                         </div>
                     <?php endforeach; ?>
-                    <button type="button" data-bisclet-save>Сохранить выбор</button>
-                    <button type="button" data-bisclet-revoke>Отозвать разрешение</button>
+                    <button type="button" data-bisclet-save><?php esc_html_e('Save choices', 'bisclet'); ?></button>
+                    <button type="button" data-bisclet-revoke><?php esc_html_e('Withdraw consent', 'bisclet'); ?></button>
                 </div>
-                <div class="bisclet-actions"><button type="button" data-bisclet-deny>Только необходимые</button><button type="button" data-bisclet-customize aria-controls="bisclet-details" aria-expanded="false">Настроить</button><button type="button" class="bisclet-primary" data-bisclet-allow>Разрешить все</button></div>
+                <div class="bisclet-actions"><button type="button" data-bisclet-deny><?php esc_html_e('Essential only', 'bisclet'); ?></button><button type="button" data-bisclet-customize aria-controls="bisclet-details" aria-expanded="false"><?php esc_html_e('Customize', 'bisclet'); ?></button><button type="button" class="bisclet-primary" data-bisclet-allow><?php esc_html_e('Allow all', 'bisclet'); ?></button></div>
                 <div class="bisclet-documents">
-                    <?php if ($s['policy_url']) : ?><a href="<?php echo esc_url($s['policy_url']); ?>" target="_blank" rel="noopener">Политика конфиденциальности</a><?php endif; ?>
-                    <?php if ($s['consent_url']) : ?><a href="<?php echo esc_url($s['consent_url']); ?>" target="_blank" rel="noopener">Текст согласия</a><?php endif; ?>
+                    <?php if ($s['policy_url']) : ?><a href="<?php echo esc_url($s['policy_url']); ?>" target="_blank" rel="noopener"><?php esc_html_e('Privacy policy', 'bisclet'); ?></a><?php endif; ?>
+                    <?php if ($s['consent_url']) : ?><a href="<?php echo esc_url($s['consent_url']); ?>" target="_blank" rel="noopener"><?php esc_html_e('Consent statement', 'bisclet'); ?></a><?php endif; ?>
                 </div>
                 <p class="bisclet-status" role="status" aria-live="polite"></p>
             </section>

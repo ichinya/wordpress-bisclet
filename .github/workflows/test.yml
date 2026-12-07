@@ -36,6 +36,11 @@ jobs:
           wp config create --dbname=wordpress --dbuser=wordpress --dbpass=wordpress --dbhost=127.0.0.1 --path="$BISCLET_WP_ROOT"
           wp core install --url=http://bisclet.test --title=Bisclet --admin_user=tester --admin_password=local-test-only --admin_email=tester@example.org --skip-email --path="$BISCLET_WP_ROOT"
           php tests/wp-integration.php
+          mkdir -p "$BISCLET_WP_ROOT/wp-content/plugins/bisclet"
+          cp -R bisclet.php includes assets languages "$BISCLET_WP_ROOT/wp-content/plugins/bisclet/"
+          wp plugin activate bisclet --path="$BISCLET_WP_ROOT"
+          wp language core install ru_RU --path="$BISCLET_WP_ROOT"
+          php tests/wp-locales.php
   browser:
     runs-on: ubuntu-latest
     steps:

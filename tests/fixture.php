@@ -24,6 +24,14 @@ function apply_filters($name, $value) {
 }
 function esc_attr($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); }
 function esc_html($s) { return esc_attr($s); }
+function __($s, $domain) {
+    static $messages;
+    $messages ??= (require dirname(__DIR__) . '/languages/bisclet-ru_RU.l10n.php')['messages'];
+    return $messages[$s] ?? $s;
+}
+function esc_html__($s, $domain) { return esc_html(__($s, $domain)); }
+function esc_html_e($s, $domain) { echo esc_html__($s, $domain); }
+function esc_attr_e($s, $domain) { echo esc_attr(__($s, $domain)); }
 function esc_url($s) { return esc_attr($s); }
 // The fixture only passes Bisclet's fixed settings button through this HTML filter.
 function wp_kses($html, $allowed) { return $html; }
@@ -32,6 +40,6 @@ require_once dirname(__DIR__) . '/includes/class-bisclet.php';
 <!doctype html><html lang="ru"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bisclet test</title><link rel="stylesheet" href="/assets/consent.css"><main><h1>Сайт работает без аналитики</h1><a href="/next">Другая страница</a></main>
 <?php Bisclet::markup(); ?>
 <script>
-window.BiscletConfig={ endpoint:'/decision', revision:'a'.repeat(64), consentRevision:'b'.repeat(64), days:180, locale:'ru_RU', storageKey:'bisclet-test', documentsReady:<?php echo isset($_GET['nodocs']) ? 'false' : 'true'; ?>, preview:<?php echo isset($_GET['preview']) ? 'true' : 'false'; ?>,
+window.BiscletConfig={ messages:<?php echo json_encode(Bisclet::messages(), JSON_HEX_TAG); ?>, endpoint:'/decision', revision:'a'.repeat(64), consentRevision:'b'.repeat(64), days:180, locale:'ru_RU', storageKey:'bisclet-test', documentsReady:<?php echo isset($_GET['nodocs']) ? 'false' : 'true'; ?>, preview:<?php echo isset($_GET['preview']) ? 'true' : 'false'; ?>,
 services:<?php echo json_encode(array_values(Bisclet::services()), JSON_UNESCAPED_UNICODE); ?> };
 </script><script src="/assets/consent.js" defer></script></html>

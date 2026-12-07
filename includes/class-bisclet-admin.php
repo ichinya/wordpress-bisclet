@@ -4,21 +4,21 @@ defined('ABSPATH') || exit;
 final class Bisclet_Admin {
     public static function boot(): void {
         add_action('admin_menu', static function () {
-            add_options_page('Печеньки', 'Печеньки', 'manage_options', 'bisclet', array(__CLASS__, 'page'));
+            add_options_page(__('Bisclet', 'bisclet'), __('Bisclet', 'bisclet'), 'manage_options', 'bisclet', array(__CLASS__, 'page'));
         });
         add_action('admin_init', static function () {
             register_setting('bisclet', 'bisclet_settings', array('type' => 'array', 'sanitize_callback' => array(__CLASS__, 'sanitize')));
             $settings = Bisclet::settings();
             /* translators: 1: browser choice lifetime in days, 2: journal retention in days. */
-            $privacy = sprintf(__('Мы сохраняем ваш выбор cookie в браузере на %1$d дней. Журнал сайта хранит случайный идентификатор, выбор категорий, время и версию условий в течение %2$d дней. Вы можете изменить решение через кнопку «Настройки cookie».', 'bisclet'), $settings['days'], $settings['retention']);
+            $privacy = sprintf(__('We store your cookie choice in your browser for %1$d days. The site keeps a random identifier, your category choices, the time, and the version of the terms in its journal for %2$d days. You can change your choice using the “Cookie settings” button.', 'bisclet'), $settings['days'], $settings['retention']);
             if (!empty($settings['counter'])) {
-                $privacy .= ' ' . __('После разрешения аналитики браузер подключается к Яндекс Метрике. Сервис может получить адрес страницы, источник перехода, IP-адрес, сведения о браузере и идентификаторы cookie для статистики посещений.', 'bisclet');
+                $privacy .= ' ' . __('If you allow analytics, your browser connects to Yandex Metrica. The service may receive the page URL, referrer, IP address, browser details, and cookie identifiers to measure site traffic.', 'bisclet');
             }
             wp_add_privacy_policy_content('Bisclet', wpautop(esc_html($privacy)));
         });
         add_action('admin_post_bisclet_export', array(__CLASS__, 'export'));
         add_filter('plugin_action_links_' . plugin_basename(BISCLET_FILE), static function ($links) {
-            array_unshift($links, '<a href="' . esc_url(admin_url('options-general.php?page=bisclet')) . '">Настройки</a>');
+            array_unshift($links, '<a href="' . esc_url(admin_url('options-general.php?page=bisclet')) . '">' . esc_html__('Settings', 'bisclet') . '</a>');
             return $links;
         });
     }
@@ -43,11 +43,17 @@ final class Bisclet_Admin {
         if (isset($input['counter'])) {
             $counter = is_scalar($input['counter']) ? trim((string) $input['counter']) : '';
             if ($counter === '' || preg_match('/^[1-9][0-9]{0,14}$/D', $counter)) { $out['counter'] = $counter; }
-            else { add_settings_error('bisclet', 'counter', 'Номер счётчика должен содержать от 1 до 15 цифр и не начинаться с нуля.'); }
+            else { add_settings_error('bisclet', 'counter', __('The counter ID must contain 1 to 15 digits and start with a nonzero digit.', 'bisclet')); }
             $out['clickmap'] = !empty($input['clickmap']); $out['track_links'] = !empty($input['track_links']);
         }
         if (!$out['title']) { $out['title'] = Bisclet::defaults()['title']; }
         foreach (array('notice_revision', 'policy_revision') as $field) { if (!$out[$field]) { $out[$field] = '1'; } }
+        // Unedited defaults follow the visitor's language, including after saving another tab.
+        $stored = (array) get_option('bisclet_settings', array());
+        $defaults = Bisclet::defaults();
+        foreach (array('title', 'text') as $field) {
+            if (!array_key_exists($field, $stored) && $out[$field] === $defaults[$field]) { unset($out[$field]); }
+        }
         return $out;
     }
 
@@ -67,18 +73,18 @@ final class Bisclet_Admin {
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only navigation for an administrator. Settings writes go through options.php.
         $tab = isset($_GET['tab']) && is_string($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : 'banner';
         if (!in_array($tab, array('banner', 'services', 'journal'), true)) { $tab = 'banner'; }
-        echo '<div class="wrap"><h1>Печеньки <small>Bisclet ' . esc_html(BISCLET_VERSION) . '</small></h1><p>Локальное управление согласием и подключениями сайта.</p>';
+        echo '<div class="wrap"><h1>' . esc_html__('Bisclet', 'bisclet') . ' <small>' . esc_html(BISCLET_VERSION) . '</small></h1><p>' . esc_html__('Manage cookie consent and optional services on this site.', 'bisclet') . '</p>';
         settings_errors();
         if (function_exists('liliadna_fox_consent_enabled') && liliadna_fox_consent_enabled()) {
-            echo '<div class="notice notice-warning inline"><p>В теме liliadna-fox включён собственный обязательный экран согласия. Он не выводит хуки баннера и ограничивает REST для посетителей без старого согласия. Для отдельного внедрения Печенек сначала согласуйте замену старого cookie-механизма; проверку возраста 18+ настраивают отдельно.</p></div>';
+            echo '<div class="notice notice-warning inline"><p>' . esc_html__('The liliadna-fox theme has its own mandatory consent screen. It skips the hooks that display the banner and restricts REST access for visitors who have not accepted the old terms. Coordinate the replacement of the old cookie mechanism before enabling Bisclet. Configure age verification separately.', 'bisclet') . '</p></div>';
         }
         $htaccess = ABSPATH . '.htaccess';
         if (is_readable($htaccess) && strpos((string) file_get_contents($htaccess, false, null, 0, 131072), 'liliadna_access_test') !== false) {
-            echo '<div class="notice notice-warning inline"><p>В .htaccess обнаружен тестовый переход на consent-test.html по cookie liliadna_access_test. Он выполняется до WordPress и может скрывать баннер и REST-маршрут плагина.</p></div>';
+            echo '<div class="notice notice-warning inline"><p>' . esc_html__('The .htaccess file redirects visitors with the liliadna_access_test cookie to consent-test.html. This happens before WordPress loads and can hide the banner and the plugin’s REST endpoint.', 'bisclet') . '</p></div>';
         }
-        if (!Bisclet::documents_ready()) { echo '<div class="notice notice-warning inline"><p>Укажите разные ссылки на политику и согласие и сохраните полные тексты обоих документов. До этого разрешение дополнительных сервисов недоступно.</p></div>'; }
+        if (!Bisclet::documents_ready()) { echo '<div class="notice notice-warning inline"><p>' . esc_html__('Enter separate URLs for the privacy policy and consent statement, then save the full text of both documents. Visitors can allow optional services once both documents are ready.', 'bisclet') . '</p></div>'; }
         echo '<nav class="nav-tab-wrapper">';
-        foreach (array('banner' => 'Баннер и документы', 'services' => 'Сервисы', 'journal' => 'Журнал') as $key => $label) {
+        foreach (array('banner' => __('Banner and documents', 'bisclet'), 'services' => __('Services', 'bisclet'), 'journal' => __('Journal', 'bisclet')) as $key => $label) {
             echo '<a class="nav-tab' . ($tab === $key ? ' nav-tab-active' : '') . '" href="' . esc_url(admin_url('options-general.php?page=bisclet&tab=' . $key)) . '">' . esc_html($label) . '</a>';
         }
         echo '</nav>';
@@ -86,41 +92,49 @@ final class Bisclet_Admin {
         echo '<form method="post" action="options.php">'; settings_fields('bisclet');
         echo '<table class="form-table" role="presentation">';
         if ($tab === 'banner') {
-            self::input('title', 'Заголовок'); self::input('text', 'Текст баннера', 'textarea');
-            self::input('color', 'Цвет кнопки', 'color');
-            echo '<tr><th>Расположение</th><td><select name="bisclet_settings[position]"><option value="bottom"' . selected(Bisclet::settings()['position'], 'bottom', false) . '>Снизу</option><option value="top"' . selected(Bisclet::settings()['position'], 'top', false) . '>Сверху</option></select></td></tr>';
-            self::input('days', 'Срок выбора, дней', 'number');
-            self::input('policy_url', 'Ссылка на политику', 'url'); self::input('consent_url', 'Ссылка на отдельное согласие', 'url');
-            self::input('policy_text', 'Полный текст политики', 'textarea'); self::input('consent_text', 'Полный текст согласия', 'textarea');
-            self::input('notice_revision', 'Версия баннера и согласия'); self::input('policy_revision', 'Версия политики');
+            self::input('title', __('Heading', 'bisclet')); self::input('text', __('Banner text', 'bisclet'), 'textarea');
+            self::input('color', __('Button color', 'bisclet'), 'color');
+            echo '<tr><th>' . esc_html__('Position', 'bisclet') . '</th><td><select name="bisclet_settings[position]"><option value="bottom"' . selected(Bisclet::settings()['position'], 'bottom', false) . '>' . esc_html__('Bottom', 'bisclet') . '</option><option value="top"' . selected(Bisclet::settings()['position'], 'top', false) . '>' . esc_html__('Top', 'bisclet') . '</option></select></td></tr>';
+            self::input('days', __('Remember choices for (days)', 'bisclet'), 'number');
+            self::input('policy_url', __('Privacy policy URL', 'bisclet'), 'url'); self::input('consent_url', __('Consent statement URL', 'bisclet'), 'url');
+            self::input('policy_text', __('Full privacy policy', 'bisclet'), 'textarea'); self::input('consent_text', __('Full consent statement', 'bisclet'), 'textarea');
+            self::input('notice_revision', __('Banner and consent version', 'bisclet')); self::input('policy_revision', __('Privacy policy version', 'bisclet'));
         } else {
-            self::input('counter', 'Номер счётчика Метрики');
-            foreach (array('clickmap' => 'Карта кликов', 'track_links' => 'Отслеживание переходов по ссылкам') as $key => $label) {
-                echo '<tr><th>' . esc_html($label) . '</th><td><label><input type="checkbox" name="bisclet_settings[' . esc_attr($key) . ']" value="1"' . checked(Bisclet::settings()[$key], true, false) . '> Включить после разрешения аналитики</label></td></tr>';
+            self::input('counter', __('Metrica counter ID', 'bisclet'));
+            foreach (array('clickmap' => __('Click maps', 'bisclet'), 'track_links' => __('Link tracking', 'bisclet')) as $key => $label) {
+                echo '<tr><th>' . esc_html($label) . '</th><td><label><input type="checkbox" name="bisclet_settings[' . esc_attr($key) . ']" value="1"' . checked(Bisclet::settings()[$key], true, false) . '> ' . esc_html__('Enable after the visitor allows analytics', 'bisclet') . '</label></td></tr>';
             }
         }
         echo '</table>';
-        if ($tab === 'banner') { echo '<p>При существенном изменении целей или документов увеличьте соответствующую версию. Исправление опечатки или изменение цвета не сбрасывает выбор. Тексты документов в снимке должны совпадать с опубликованными по ссылкам.</p>'; }
-        else { echo '<p>Вебвизор, электронная коммерция, рекламные дополнения и Яндекс Тег Менеджер не включаются этим адаптером. Настройки самого счётчика в кабинете Яндекса также требуют проверки.</p>'; }
+        if ($tab === 'banner') { echo '<p>' . esc_html__('Increase the relevant version when the purposes or documents change materially. Correcting a typo or changing a color preserves existing choices. The document text in the snapshot should match the linked pages.', 'bisclet') . '</p>'; }
+        else { echo '<p>' . esc_html__('This adapter does not enable Session Replay, ecommerce, advertising extensions, or Yandex Tag Manager. Check the counter settings in your Yandex account as well.', 'bisclet') . '</p>'; }
         submit_button(); echo '</form>';
         if ($tab === 'banner') {
             $preview_url = add_query_arg('bisclet_preview', wp_create_nonce('bisclet_preview'), home_url('/'));
-            echo '<h2>Предпросмотр</h2><p>Откроется сохранённый вариант баннера на сайте. Предпросмотр не сохраняет решения и не загружает управляемые сервисы.</p><a class="button" href="' . esc_url($preview_url) . '" target="_blank" rel="noopener">Посмотреть баннер</a>';
-            echo '<p>Ссылка изменения выбора добавляется в подвал автоматически. Для своего расположения используйте шорткод <code>[bisclet_settings]</code>.</p>';
+            echo '<h2>' . esc_html__('Preview', 'bisclet') . '</h2><p>' . esc_html__('Preview the saved banner on your site. The preview does not record choices or load managed services.', 'bisclet') . '</p><a class="button" href="' . esc_url($preview_url) . '" target="_blank" rel="noopener">' . esc_html__('Preview banner', 'bisclet') . '</a>';
+            echo '<p>' . sprintf(
+                /* translators: %s: settings shortcode displayed as code. */
+                esc_html__('A link to change cookie settings appears in the footer. To place it elsewhere, use the shortcode %s.', 'bisclet'),
+                '<code>[bisclet_settings]</code>'
+            ) . '</p>';
         } else { self::services(); }
         echo '</div>';
     }
 
     private static function services(): void {
-        echo '<h2>Управляемые подключения</h2><table class="widefat striped"><thead><tr><th>Сервис</th><th>Категория и цель</th><th>Домены</th><th>Остановка</th></tr></thead><tbody>';
+        echo '<h2>' . esc_html__('Managed services', 'bisclet') . '</h2><table class="widefat striped"><thead><tr><th>' . esc_html__('Service', 'bisclet') . '</th><th>' . esc_html__('Category and purpose', 'bisclet') . '</th><th>' . esc_html__('Domains', 'bisclet') . '</th><th>' . esc_html__('How it stops', 'bisclet') . '</th></tr></thead><tbody>';
         foreach (Bisclet::services() as $service) {
             echo '<tr><td>' . esc_html($service['name']) . '<br><code>' . esc_html($service['id']) . '</code></td><td>' . esc_html($service['category'] . ': ' . $service['purpose']) . '</td><td>' . esc_html(implode(', ', $service['domains'])) . '</td><td>' . esc_html($service['stop']) . '</td></tr>';
         }
-        if (!Bisclet::services()) { echo '<tr><td colspan="4">Дополнительные сервисы не настроены.</td></tr>'; }
-        echo '</tbody></table><h2>Диагностика</h2><p>Проверяются известные сигнатуры Метрики, Google и VK в активной теме, виджетах и обычных плагинах. Результат — повод проверить источник; это не полный аудит сайта или содержимого GTM.</p>';
+        if (!Bisclet::services()) { echo '<tr><td colspan="4">' . esc_html__('No optional services are configured.', 'bisclet') . '</td></tr>'; }
+        echo '</tbody></table><h2>' . esc_html__('Diagnostics', 'bisclet') . '</h2><p>' . esc_html__('Bisclet checks the active theme, widgets, and plugins for known Metrica, Google, and VK signatures. Inspect any sources listed here. The check covers only these signatures and cannot inspect the contents of a tag manager container.', 'bisclet') . '</p>';
         $conflicts = self::conflicts();
-        if (!$conflicts) { echo '<p>Известные сигнатуры в проверенных источниках не обнаружены. Для проверки браузера откройте сайт и вызовите <code>Bisclet.diagnostics()</code>.</p>'; }
-        else { echo '<ul>'; foreach ($conflicts as $source) { echo '<li><code>' . esc_html($source) . '</code></li>'; } echo '</ul><p>Удалите дублирующие подключения из указанных источников. Плагин управляет только своим реестром.</p>'; }
+        if (!$conflicts) { echo '<p>' . sprintf(
+                /* translators: %s: browser console command displayed as code. */
+                esc_html__('No known signatures were found in the sources checked. To check your browser, open the site and run %s.', 'bisclet'),
+                '<code>Bisclet.diagnostics()</code>'
+            ) . '</p>'; }
+        else { echo '<ul>'; foreach ($conflicts as $source) { echo '<li><code>' . esc_html($source) . '</code></li>'; } echo '</ul><p>' . esc_html__('Remove duplicate integrations from the listed sources. Bisclet manages only services in its registry.', 'bisclet') . '</p>'; }
     }
 
     public static function conflicts(): array {
@@ -140,10 +154,13 @@ final class Bisclet_Admin {
                         $found[] = str_replace(ABSPATH, '', $file->getPathname());
                     }
                 }
-            } catch (UnexpectedValueException $error) { $found[] = 'Источник недоступен для проверки: ' . basename($root); }
+            } catch (UnexpectedValueException $error) {
+                /* translators: %s: name of the directory being checked. */
+                $found[] = sprintf(__('Unable to inspect source: %s', 'bisclet'), basename($root));
+            }
         }
         $widgets = wp_json_encode(array(get_option('widget_text'), get_option('widget_custom_html')));
-        if (preg_match('~mc\.yandex|googletagmanager|google-analytics|VK\.Retargeting~i', $widgets)) { $found[] = 'Виджеты: текст или HTML'; }
+        if (preg_match('~mc\.yandex|googletagmanager|google-analytics|VK\.Retargeting~i', $widgets)) { $found[] = __('Widgets: text or HTML', 'bisclet'); }
         return array_slice(array_unique($found), 0, 30);
     }
 
@@ -162,26 +179,26 @@ final class Bisclet_Admin {
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only pagination on the capability-checked journal page.
         $page = isset($_GET['paged']) && is_string($_GET['paged']) ? sanitize_text_field(wp_unslash($_GET['paged'])) : '';
         $page = filter_var($page, FILTER_VALIDATE_INT, array('options' => array('min_range' => 1, 'max_range' => intdiv(PHP_INT_MAX, 50)))) ?: 1;
-        echo '<form method="get"><input type="hidden" name="page" value="bisclet"><input type="hidden" name="tab" value="journal"><p><label>Идентификатор согласия <input class="regular-text" name="consent_id" value="' . esc_attr($search ?? '') . '"></label> <button class="button">Найти</button></p></form>';
+        echo '<form method="get"><input type="hidden" name="page" value="bisclet"><input type="hidden" name="tab" value="journal"><p><label>' . esc_html__('Consent ID', 'bisclet') . ' <input class="regular-text" name="consent_id" value="' . esc_attr($search ?? '') . '"></label> <button class="button">' . esc_html__('Search', 'bisclet') . '</button></p></form>';
         if (null === $search) {
-            echo '<div class="notice notice-error inline"><p>' . esc_html__('Введите идентификатор согласия из журнала.', 'bisclet') . '</p></div>';
+            echo '<div class="notice notice-error inline"><p>' . esc_html__('Enter a consent ID from the journal.', 'bisclet') . '</p></div>';
             return;
         }
         $rows = Bisclet_Journal::page($search, $page);
         echo '<form method="post" action="options.php">'; settings_fields('bisclet');
-        echo '<table class="form-table">'; self::input('retention', 'Хранить журнал, дней', 'number'); echo '</table>'; submit_button('Сохранить срок хранения'); echo '</form>';
-        echo '<p>Сначала показаны последние решения по часам браузера (UTC). Для старых записей используется время получения сервером. CSV сохраняет порядок поступления и содержит обе даты.</p>';
-        echo '<p>WP-Cron удаляет до 500 просроченных решений за один запуск. Снимки сохраняются до удаления последней связанной записи.</p>';
+        echo '<table class="form-table">'; self::input('retention', __('Keep journal entries for (days)', 'bisclet'), 'number'); echo '</table>'; submit_button(__('Save retention period', 'bisclet')); echo '</form>';
+        echo '<p>' . esc_html__('The newest choices appear first, using the browser time (UTC). For older entries, the journal uses the time the server received them. The CSV lists entries in the order received and includes both timestamps.', 'bisclet') . '</p>';
+        echo '<p>' . esc_html__('WP-Cron removes up to 500 expired choices per run. Each snapshot is kept until its last journal entry is removed.', 'bisclet') . '</p>';
         $export = wp_nonce_url(admin_url('admin-post.php?action=bisclet_export&consent_id=' . rawurlencode($search)), 'bisclet_export');
-        echo '<p><a class="button" href="' . esc_url($export) . '">Экспорт CSV с условиями</a></p><table class="widefat striped"><thead><tr><th>Выбор / получение, UTC</th><th>Решение</th><th>Категории</th><th>Идентификаторы</th><th>Условия</th></tr></thead><tbody>';
+        echo '<p><a class="button" href="' . esc_url($export) . '">' . esc_html__('Export CSV with terms', 'bisclet') . '</a></p><table class="widefat striped"><thead><tr><th>' . esc_html__('Chosen / received (UTC)', 'bisclet') . '</th><th>' . esc_html__('Decision', 'bisclet') . '</th><th>' . esc_html__('Categories', 'bisclet') . '</th><th>' . esc_html__('Identifiers', 'bisclet') . '</th><th>' . esc_html__('Terms', 'bisclet') . '</th></tr></thead><tbody>';
         foreach ($rows as $row) {
             $snapshot = $row->snapshot;
-            echo '<tr><td>' . esc_html($row->decision_timestamp ?? '—') . '<br>' . esc_html($row->server_timestamp) . '</td><td>' . esc_html($row->action) . '</td><td><code>' . esc_html($row->categories) . '</code></td><td>Согласие: <code>' . esc_html($row->consent_id) . '</code><br>Событие: <code>' . esc_html($row->event_id) . '</code></td><td><details><summary>' . esc_html(substr($row->revision, 0, 12)) . '</summary><pre style="white-space:pre-wrap;max-width:600px;max-height:350px;overflow:auto">' . esc_html(wp_json_encode(json_decode($snapshot ?: '{}'), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '</pre></details></td></tr>';
+            echo '<tr><td>' . esc_html($row->decision_timestamp ?? '—') . '<br>' . esc_html($row->server_timestamp) . '</td><td>' . esc_html($row->action) . '</td><td><code>' . esc_html($row->categories) . '</code></td><td>' . esc_html__('Consent:', 'bisclet') . ' <code>' . esc_html($row->consent_id) . '</code><br>' . esc_html__('Event:', 'bisclet') . ' <code>' . esc_html($row->event_id) . '</code></td><td><details><summary>' . esc_html(substr($row->revision, 0, 12)) . '</summary><pre style="white-space:pre-wrap;max-width:600px;max-height:350px;overflow:auto">' . esc_html(wp_json_encode(json_decode($snapshot ?: '{}'), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '</pre></details></td></tr>';
         }
-        if (!$rows) { echo '<tr><td colspan="5">Решений пока нет.</td></tr>'; }
+        if (!$rows) { echo '<tr><td colspan="5">' . esc_html__('No choices have been recorded yet.', 'bisclet') . '</td></tr>'; }
         echo '</tbody></table><p>';
-        if ($page > 1) { echo '<a class="button" href="' . esc_url(add_query_arg('paged', $page - 1)) . '">← Предыдущие</a> '; }
-        if (count($rows) === 50) { echo '<a class="button" href="' . esc_url(add_query_arg('paged', $page + 1)) . '">Следующие →</a>'; }
+        if ($page > 1) { echo '<a class="button" href="' . esc_url(add_query_arg('paged', $page - 1)) . '">' . esc_html__('← Previous', 'bisclet') . '</a> '; }
+        if (count($rows) === 50) { echo '<a class="button" href="' . esc_url(add_query_arg('paged', $page + 1)) . '">' . esc_html__('Next →', 'bisclet') . '</a>'; }
         echo '</p>';
     }
 
@@ -191,11 +208,11 @@ final class Bisclet_Admin {
     }
 
     public static function export(): void {
-        if (!current_user_can('manage_options')) { wp_die('Нет доступа.', '', array('response' => 403)); }
+        if (!current_user_can('manage_options')) { wp_die(esc_html__('Access denied.', 'bisclet'), '', array('response' => 403)); }
         check_admin_referer('bisclet_export');
         $search = self::consent_filter();
         if (null === $search) {
-            wp_die(esc_html__('Введите идентификатор согласия из журнала.', 'bisclet'), '', array('response' => 400));
+            wp_die(esc_html__('Enter a consent ID from the journal.', 'bisclet'), '', array('response' => 400));
         }
         nocache_headers(); header('Content-Type: text/csv; charset=UTF-8'); header('Content-Disposition: attachment; filename="bisclet-journal-' . gmdate('Y-m-d') . '.csv"');
         $output = fopen('php://output', 'w');

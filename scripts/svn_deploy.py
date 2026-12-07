@@ -59,6 +59,8 @@ def validate(package, tag=None):
         raise ValueError("Package root must not be a symlink")
     payload = files(package)
     required = {MAIN, "readme.txt", "LICENSE", "assets/consent.js", "assets/consent.css"}
+    required.update({"languages/bisclet.pot", "languages/bisclet-ru_RU.po",
+                     "languages/bisclet-ru_RU.mo", "languages/bisclet-ru_RU.l10n.php"})
     if not required.issubset(payload) or not any(p.startswith("includes/") for p in payload):
         raise ValueError("Incomplete plugin package")
     for name in payload:

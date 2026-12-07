@@ -61,7 +61,7 @@ final class Bisclet_Journal {
             || ($incoming['port'] ?? ($incoming['scheme'] === 'https' ? 443 : 80)) !== ($site['port'] ?? ($site['scheme'] === 'https' ? 443 : 80))
             || stripos($request->get_header('content-type'), 'application/json') !== 0
             || strlen($request->get_body()) > 4096) {
-            return new WP_Error('bisclet_origin', 'Требуется JSON-запрос с этого сайта.', array('status' => 403));
+            return new WP_Error('bisclet_origin', __('Send a JSON request from this site.', 'bisclet'), array('status' => 403));
         }
         return true;
     }
@@ -78,21 +78,21 @@ final class Bisclet_Journal {
             || ($data['categories']['necessary'] ?? null) !== true
             || !is_bool($data['categories']['analytics'] ?? null) || !is_bool($data['categories']['marketing'] ?? null)
             || !is_string($data['locale'] ?? null) || !preg_match('/^[a-zA-Z_@-]{2,20}$/D', $data['locale'])) {
-            return new WP_Error('bisclet_invalid', 'Некорректное решение.', array('status' => 400));
+            return new WP_Error('bisclet_invalid', __('Invalid decision.', 'bisclet'), array('status' => 400));
         }
         if (array_key_exists('decided_at', $data)) {
             $value = $data['decided_at'];
             $format = 'Y-m-d\TH:i:s.v\Z';
             if (!is_string($value) || !preg_match('/^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/D', $value)) {
-                return new WP_Error('bisclet_invalid', 'Некорректное время выбора.', array('status' => 400));
+                return new WP_Error('bisclet_invalid', __('Invalid decision time.', 'bisclet'), array('status' => 400));
             }
             $time = DateTimeImmutable::createFromFormat('!' . $format, $value, new DateTimeZone('UTC'));
             if (!$time || $time->format($format) !== $value) {
-                return new WP_Error('bisclet_invalid', 'Некорректное время выбора.', array('status' => 400));
+                return new WP_Error('bisclet_invalid', __('Invalid decision time.', 'bisclet'), array('status' => 400));
             }
         }
         if (in_array($data['action'], array('deny', 'revoke'), true) && ($data['categories']['analytics'] || $data['categories']['marketing'])) {
-            return new WP_Error('bisclet_invalid', 'Отказ не может разрешать дополнительные категории.', array('status' => 400));
+            return new WP_Error('bisclet_invalid', __('A refusal cannot enable optional categories.', 'bisclet'), array('status' => 400));
         }
         return true;
     }
@@ -110,7 +110,7 @@ final class Bisclet_Journal {
         $old = self::stored_event($data['event_id']);
         if ($old) {
             if (!hash_equals($old->payload_hash, $payload_hash)) {
-                return new WP_Error('bisclet_duplicate', 'Идентификатор уже использован для другого решения.', array('status' => 409));
+                return new WP_Error('bisclet_duplicate', __('This identifier has already been used for a different decision.', 'bisclet'), array('status' => 409));
             }
             return self::receipt($data, (int) $old->expires_at);
         }
@@ -118,27 +118,27 @@ final class Bisclet_Journal {
         $address = isset($_SERVER['REMOTE_ADDR']) ? sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'])) : '';
         $bucket = 'bisclet_rate_' . substr(hash_hmac('sha256', $address . gmdate('Y-m-d-H'), wp_salt('nonce')), 0, 32);
         $count = (int) get_transient($bucket);
-        if ($count >= 60) { return new WP_Error('bisclet_rate', 'Повторите попытку позже.', array('status' => 429)); }
+        if ($count >= 60) { return new WP_Error('bisclet_rate', __('Try again later.', 'bisclet'), array('status' => 429)); }
         set_transient($bucket, $count + 1, 10 * MINUTE_IN_SECONDS);
         $conditions = Bisclet::conditions();
         $revision = Bisclet::revision($conditions);
         if ($data['revision'] !== $revision || $data['locale'] !== $conditions['locale']) {
-            return new WP_Error('bisclet_revision', 'Условия изменились. Обновите страницу.', array('status' => 409));
+            return new WP_Error('bisclet_revision', __('The terms have changed. Reload the page.', 'bisclet'), array('status' => 409));
         }
         $used = array_column($conditions['services'], 'category');
         foreach (array('analytics', 'marketing') as $category) {
             if ($categories[$category] && !in_array($category, $used, true)) {
-                return new WP_Error('bisclet_category', 'Категория не используется.', array('status' => 400));
+                return new WP_Error('bisclet_category', __('This category is not in use.', 'bisclet'), array('status' => 400));
             }
         }
         if (($categories['analytics'] || $categories['marketing']) && !Bisclet::documents_ready()) {
-            return new WP_Error('bisclet_documents', 'Администратор ещё не настроил документы.', array('status' => 503));
+            return new WP_Error('bisclet_documents', __('The administrator has not configured the documents yet.', 'bisclet'), array('status' => 503));
         }
         $snapshots = $wpdb->prefix . 'bisclet_conditions';
         $snapshot = wp_json_encode($conditions, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomically insert one immutable terms snapshot per revision.
         $stored = $wpdb->query($wpdb->prepare('INSERT IGNORE INTO %i (revision, created_at, snapshot) VALUES (%s, %s, %s)', $snapshots, $revision, gmdate('Y-m-d H:i:s'), $snapshot));
-        if ($stored === false) { return new WP_Error('bisclet_journal', 'Журнал недоступен.', array('status' => 503)); }
+        if ($stored === false) { return new WP_Error('bisclet_journal', __('The journal is unavailable.', 'bisclet'), array('status' => 503)); }
         $expiry = time() + $conditions['days'] * DAY_IN_SECONDS;
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Consent is acknowledged only after insertion into the plugin's journal.
         $inserted = $wpdb->insert($events, array(
@@ -155,9 +155,9 @@ final class Bisclet_Journal {
             $old = self::stored_event($data['event_id']);
             if ($old) {
                 if (hash_equals($old->payload_hash, $payload_hash)) { return self::receipt($data, (int) $old->expires_at); }
-                return new WP_Error('bisclet_duplicate', 'Идентификатор уже использован для другого решения.', array('status' => 409));
+                return new WP_Error('bisclet_duplicate', __('This identifier has already been used for a different decision.', 'bisclet'), array('status' => 409));
             }
-            return new WP_Error('bisclet_journal', 'Не удалось сохранить решение.', array('status' => 503));
+            return new WP_Error('bisclet_journal', __('The decision could not be saved.', 'bisclet'), array('status' => 503));
         }
         wp_cache_set_last_changed('bisclet_journal');
         return self::receipt($data, $expiry);

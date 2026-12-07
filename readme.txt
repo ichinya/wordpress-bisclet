@@ -4,15 +4,15 @@ Tags: cookie consent, analytics, privacy, consent log
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.1.3
+Stable tag: 0.1.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Offer cookie choices in Russian, store decisions on your site, and load an optional Yandex Metrica counter after consent.
+Offer cookie choices, store decisions on your site, and load an optional Yandex Metrica counter after consent.
 
 == Description ==
 
-Bisclet (Печеньки) gives visitors a choice between necessary cookies, analytics and marketing. Optional categories appear when a service is configured. Visitors can decline, select individual categories, and reopen settings in the footer to withdraw consent. The banner and settings screen are in Russian. Site owners can edit the banner heading and introductory text.
+Bisclet (Печеньки) gives visitors a choice between necessary cookies, analytics and marketing. Optional categories appear when a service is configured. Visitors can decline, select individual categories, and reopen settings in the footer to withdraw consent. The plugin uses the WordPress locale and includes a Russian translation. Site owners can edit the banner heading and introductory text.
 
 The plugin stores decisions in your WordPress database. Each entry includes a random consent ID, the selected categories, and a reference to the terms displayed at the time. Administrators can review the journal, search by consent ID, export CSV and configure retention. The defaults are 180 days for the browser choice and 365 days for journal entries. Full IP addresses, user agents and visited URLs are not stored in the consent journal. Rate limiting uses a separate temporary salted hash derived from the IP address.
 
@@ -55,6 +55,9 @@ Deactivation cancels the scheduled cleanup. The plugin retains its journal and s
 2. The settings panel shows the configured analytics service and the option to withdraw permission.
 
 == Changelog ==
+
+= 0.1.4 =
+* Translate the banner, browser messages, admin screens, and REST responses using the WordPress locale. Russian translations are included in the plugin.
 
 = 0.1.3 =
 * Protect administrator previews with a signed link and prevent page caches from storing them.

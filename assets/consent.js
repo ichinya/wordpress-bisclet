@@ -152,7 +152,7 @@
             choice = saved; sync(saved.categories); armExpiry();
             if ((saved.pending || saved.recorded === false) && !pendingGrant) {
                 root.hidden = false;
-                status('Новый выбор ещё не подтверждён. Проверьте категории и повторите сохранение.');
+                status(config.messages.unconfirmed);
             } else if (external && !saved.pending) { root.hidden = true; }
             return;
         }
@@ -168,11 +168,11 @@
                 method: 'POST', credentials: 'omit', cache: 'no-store', keepalive: true,
                 headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(event), signal: controller.signal
             });
-            if (!response.ok) { const error = new Error(response.status === 409 ? 'Условия изменились. Обновите страницу.' : 'Не удалось записать выбор.'); error.permanent = [400, 403, 409].includes(response.status); throw error; }
+            if (!response.ok) { const error = new Error(response.status === 409 ? config.messages.changed : config.messages.recordFailed); error.permanent = [400, 403, 409].includes(response.status); throw error; }
             const receipt = await response.json();
             if (receipt.recorded !== true || receipt.event_id !== event.event_id || receipt.revision !== event.revision
                 || !Number.isInteger(receipt.expires_at) || receipt.expires_at <= Date.now() / 1000
-                || receipt.expires_at > Date.now() / 1000 + config.days * 86400 + 300) throw new Error('Сервер не подтвердил запись.');
+                || receipt.expires_at > Date.now() / 1000 + config.days * 86400 + 300) throw new Error(config.messages.noReceipt);
             return receipt;
         } finally { clearTimeout(timeout); }
     }
@@ -197,7 +197,7 @@
         } finally { flushing = false; scheduleRetry(); }
     }
     async function decide(requested, action) {
-        if (config.preview) { status('Предпросмотр: выбор не сохраняется, сервисы не запускаются.'); return; }
+        if (config.preview) { status(config.messages.preview); return; }
         const turn = ++generation, previous = { ...categories };
         const next = none();
         for (const category of used) next[category] = requested[category] === true;
@@ -226,8 +226,8 @@
         emit('consent_changed', { categories: { ...reduced }, pending: true, action });
         if ((previous.analytics && !next.analytics) || (previous.marketing && !next.marketing) || action === 'revoke') emit('consent_revoked', { categories: { ...reduced } });
         try {
-            if (grants && !config.documentsReady) { status('Документы ещё не настроены. Дополнительные сервисы выключены.'); return; }
-            status(grants ? 'Сохраняем ваш выбор…' : 'Дополнительные сервисы выключены. Сохраняем выбор…');
+            if (grants && !config.documentsReady) { status(config.messages.documentsMissing); return; }
+            status(grants ? config.messages.saving : config.messages.savingRefusal);
             const receipt = await send(event);
             if (!grants) { queue = queue.filter(item => item.event.event_id !== event.event_id); write(queueKey, queue); }
             if (turn !== generation) return;
@@ -236,20 +236,21 @@
             if (grants) confirmed.recorded = true;
             const persisted = saveChoice(confirmed);
             sync(next); armExpiry();
-            status(persisted ? 'Выбор сохранён.' : 'Выбор действует на этой странице: браузер запретил сохранение.');
+            status(persisted ? config.messages.saved : config.messages.pageOnly);
             emit('consent_changed', { categories: { ...next }, pending: false, action });
             if (persisted) close();
         } catch (error) {
             if (turn !== generation) return;
             root.hidden = false;
-            status(`${grants ? 'Новое разрешение не применено.' : 'Отказ действует.'} ${error.message} ${grants ? 'Повторите выбор после восстановления связи.' : 'Запись будет повторена до двух раз.'}`);
+            const message = grants ? config.messages.grantFailed : config.messages.refusalActive;
+            status(message.replace('%s', () => error.message));
         } finally {
             if (pendingGrant === turn) { pendingGrant = 0; scheduleReload(); }
         }
     }
     const metrica = { script: null, started: false,
         start(service, context) {
-            if (window.ym || document.querySelector('script[src*="mc.yandex."]')) throw new Error('Обнаружено подключение Метрики вне управления Печенек.');
+            if (window.ym || document.querySelector('script[src*="mc.yandex."]')) throw new Error(config.messages.externalCounter);
             return new Promise((resolve, reject) => {
                 const script = document.createElement('script'); this.script = script;
                 window.ym = function () { (window.ym.a = window.ym.a || []).push(arguments); };
@@ -258,7 +259,7 @@
                 let timeout;
                 const stopped = () => { clearTimeout(timeout); script.remove(); resolve(); };
                 context.signal.addEventListener('abort', stopped, { once: true });
-                timeout = setTimeout(() => { script.remove(); reject(new Error('Метрика не ответила.')); }, 10000);
+                timeout = setTimeout(() => { script.remove(); reject(new Error(config.messages.timeout)); }, 10000);
                 script.onload = () => {
                     clearTimeout(timeout); context.signal.removeEventListener('abort', stopped);
                     if (!context.allowed()) { resolve(); return; }
@@ -271,7 +272,7 @@
                     });
                     this.started = true; resolve();
                 };
-                script.onerror = () => { clearTimeout(timeout); script.remove(); reject(new Error('Не удалось загрузить Метрику.')); };
+                script.onerror = () => { clearTimeout(timeout); script.remove(); reject(new Error(config.messages.loadFailed)); };
                 if (context.allowed()) document.head.appendChild(script); else stopped();
             });
         },
