@@ -16,6 +16,8 @@ Bisclet (Печеньки) gives visitors a choice between necessary cookies, an
 
 The plugin stores decisions in your WordPress database. Each entry includes a random consent ID, the selected categories, and a reference to the terms displayed at the time. Administrators can review the journal, search by consent ID, export CSV and configure retention. The defaults are 180 days for the browser choice and 365 days for journal entries. Full IP addresses, user agents and visited URLs are not stored in the consent journal. Rate limiting uses a separate temporary salted hash derived from the IP address.
 
+On its own, Bisclet displays only cookie settings. When a compatible version of Read With Care is active, visitors can choose cookie categories and confirm a site or article warning on the same form. On the first visit, available cookie categories are preselected. Visitors can clear any optional category before saving. Optional services wait for a confirmed choice. Reopening settings shows the saved choices. The shared form works without JavaScript and sets reader cookies only after submission. Changing analytics preferences does not remove a reading confirmation.
+
 The included integration controls one optional Yandex Metrica counter. Developers can register additional services with the `bisclet_services` filter and `Bisclet.registerAdapter()`. Remove existing copies of a counter from your theme, tag manager or other plugins. Bisclet only controls services registered with it.
 
 == External services ==
@@ -32,14 +34,14 @@ An administrator needs a Yandex Metrica account and counter ID to enable this in
 
 1. Install and activate Bisclet. Open **Settings > Печеньки**.
 2. In **Баннер и документы**, enter separate URLs for the published privacy policy and consent terms. Paste the corresponding document texts so the journal can retain the version presented to visitors.
-3. To use Yandex Metrica, open **Сервисы**, enter your counter ID, and remove duplicate counter scripts. Until the documents are configured, the plugin blocks new optional permissions.
+3. To use Yandex Metrica or other analytics counters, open **Сервисы**, enter your Metrica counter ID and/or enable **Другие счётчики статистики**, and remove duplicate counter scripts. Statistics can be allowed from the banner right away; both documents are required to show policy links in the banner or enable marketing.
 4. In a fresh browser profile, verify refusal, acceptance and withdrawal on a page that calls the standard WordPress footer hook. Check the network requests with your site's cache enabled.
 
 == Frequently Asked Questions ==
 
 = How do visitors change their choice? =
 
-Use the footer button labelled “Настройки cookie”. To place it elsewhere, add the shortcode `[bisclet_settings]`. Withdrawal stops the managed adapter and removes its known accessible cookies and storage keys. Information already sent to an external service stays subject to that service's policies.
+Use the theme-styled “Cookie settings” button in the footer. To choose its position, use the shortcode `[bisclet_settings]`. With Read With Care, one settings button also provides access to resetting a confirmed site entry. Withdrawal stops the managed adapter and removes its known accessible cookies and storage keys. Information already sent to an external service stays subject to that service's policies.
 
 = Where are decisions stored? =
 

@@ -14,6 +14,9 @@ final class Bisclet_Admin {
             if (!empty($settings['counter'])) {
                 $privacy .= ' ' . __('If you allow analytics, your browser connects to Yandex Metrica. The service may receive the page URL, referrer, IP address, browser details, and cookie identifiers to measure site traffic.', 'bisclet');
             }
+            if (!empty($settings['other_analytics'])) {
+                $privacy .= ' ' . __('If you allow analytics, the site may load traffic statistics counters configured by the site owner.', 'bisclet');
+            }
             wp_add_privacy_policy_content('Bisclet', wpautop(esc_html($privacy)));
         });
         add_action('admin_post_bisclet_export', array(__CLASS__, 'export'));
@@ -40,6 +43,9 @@ final class Bisclet_Admin {
         }
         if (isset($input['color']) && is_string($input['color'])) { $out['color'] = sanitize_hex_color($input['color']) ?: $old['color']; }
         if (isset($input['position'])) { $out['position'] = $input['position'] === 'top' ? 'top' : 'bottom'; }
+        if (isset($input['counter']) || isset($input['other_analytics'])) {
+            $out['other_analytics'] = !empty($input['other_analytics']);
+        }
         if (isset($input['counter'])) {
             $counter = is_scalar($input['counter']) ? trim((string) $input['counter']) : '';
             if ($counter === '' || preg_match('/^[1-9][0-9]{0,14}$/D', $counter)) { $out['counter'] = $counter; }
@@ -75,14 +81,14 @@ final class Bisclet_Admin {
         if (!in_array($tab, array('banner', 'services', 'journal'), true)) { $tab = 'banner'; }
         echo '<div class="wrap"><h1>' . esc_html__('Bisclet', 'bisclet') . ' <small>' . esc_html(BISCLET_VERSION) . '</small></h1><p>' . esc_html__('Manage cookie consent and optional services on this site.', 'bisclet') . '</p>';
         settings_errors();
-        if (function_exists('liliadna_fox_consent_enabled') && liliadna_fox_consent_enabled()) {
+        if (function_exists('liliadna_fox_consent_enabled') && liliadna_fox_consent_enabled() && !apply_filters('bisclet_server_choice_required', false)) {
             echo '<div class="notice notice-warning inline"><p>' . esc_html__('The liliadna-fox theme has its own mandatory consent screen. It skips the hooks that display the banner and restricts REST access for visitors who have not accepted the old terms. Coordinate the replacement of the old cookie mechanism before enabling Bisclet. Configure age verification separately.', 'bisclet') . '</p></div>';
         }
         $htaccess = ABSPATH . '.htaccess';
         if (is_readable($htaccess) && strpos((string) file_get_contents($htaccess, false, null, 0, 131072), 'liliadna_access_test') !== false) {
             echo '<div class="notice notice-warning inline"><p>' . esc_html__('The .htaccess file redirects visitors with the liliadna_access_test cookie to consent-test.html. This happens before WordPress loads and can hide the banner and the plugin’s REST endpoint.', 'bisclet') . '</p></div>';
         }
-        if (!Bisclet::documents_ready()) { echo '<div class="notice notice-warning inline"><p>' . esc_html__('Enter separate URLs for the privacy policy and consent statement, then save the full text of both documents. Visitors can allow optional services once both documents are ready.', 'bisclet') . '</p></div>'; }
+        if (!Bisclet::documents_ready()) { echo '<div class="notice notice-info inline"><p>' . esc_html__('Statistics can be allowed from the banner right away. Enter separate URLs and full texts for the privacy policy and consent statement to show them in the banner or enable marketing.', 'bisclet') . '</p></div>'; }
         echo '<nav class="nav-tab-wrapper">';
         foreach (array('banner' => __('Banner and documents', 'bisclet'), 'services' => __('Services', 'bisclet'), 'journal' => __('Journal', 'bisclet')) as $key => $label) {
             echo '<a class="nav-tab' . ($tab === $key ? ' nav-tab-active' : '') . '" href="' . esc_url(admin_url('options-general.php?page=bisclet&tab=' . $key)) . '">' . esc_html($label) . '</a>';
@@ -104,10 +110,11 @@ final class Bisclet_Admin {
             foreach (array('clickmap' => __('Click maps', 'bisclet'), 'track_links' => __('Link tracking', 'bisclet')) as $key => $label) {
                 echo '<tr><th>' . esc_html($label) . '</th><td><label><input type="checkbox" name="bisclet_settings[' . esc_attr($key) . ']" value="1"' . checked(Bisclet::settings()[$key], true, false) . '> ' . esc_html__('Enable after the visitor allows analytics', 'bisclet') . '</label></td></tr>';
             }
+            echo '<tr><th>' . esc_html__('Other analytics', 'bisclet') . '</th><td><label><input type="checkbox" name="bisclet_settings[other_analytics]" value="1"' . checked(Bisclet::settings()['other_analytics'], true, false) . '> ' . esc_html__('Show the analytics choice in the banner for counters outside this adapter', 'bisclet') . '</label></td></tr>';
         }
         echo '</table>';
         if ($tab === 'banner') { echo '<p>' . esc_html__('Increase the relevant version when the purposes or documents change materially. Correcting a typo or changing a color preserves existing choices. The document text in the snapshot should match the linked pages.', 'bisclet') . '</p>'; }
-        else { echo '<p>' . esc_html__('This adapter does not enable Session Replay, ecommerce, advertising extensions, or Yandex Tag Manager. Check the counter settings in your Yandex account as well.', 'bisclet') . '</p>'; }
+        else { echo '<p>' . esc_html__('This adapter does not enable Session Replay, ecommerce, advertising extensions, or Yandex Tag Manager. Check the counter settings in your Yandex account as well. Connect other counters to Bisclet using its JavaScript events or the WP Consent API.', 'bisclet') . '</p>'; }
         submit_button(); echo '</form>';
         if ($tab === 'banner') {
             $preview_url = add_query_arg('bisclet_preview', wp_create_nonce('bisclet_preview'), home_url('/'));

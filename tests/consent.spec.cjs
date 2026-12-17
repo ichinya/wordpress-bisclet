@@ -19,6 +19,7 @@ async function visit(page, options = {}) {
 async function allowAnalytics(page) {
     await page.getByRole('button', { name: 'Настроить', exact: true }).click();
     await page.locator('[data-bisclet-category=analytics]').check();
+    await page.locator('[data-bisclet-category=marketing]').uncheck();
     await page.getByRole('button', { name: 'Сохранить выбор', exact: true }).click();
 }
 test('new visit, close, scroll, refusal and navigation never load services', async ({ page }) => {
@@ -30,12 +31,57 @@ test('new visit, close, scroll, refusal and navigation never load services', asy
     await page.mouse.wheel(0, 500);
     expect(await page.evaluate(() => Bisclet.getState().categories.analytics)).toBe(false);
     await page.getByRole('button', { name: 'Настройки cookie', exact: true }).click();
-    await page.getByRole('button', { name: 'Только необходимые', exact: true }).click();
+    const options = page.locator('[data-bisclet-category]');
+    await expect(options).toHaveCount(2);
+    await expect(page.locator('#bisclet-details ul')).toHaveCount(0);
+    await expect(page.locator('#bisclet-details')).not.toContainText('Яндекс Метрика');
+    await expect(page.locator('#bisclet-details')).toContainText('Статистика посещений сайта');
+    await expect(page.locator('[data-bisclet-category]:checked')).toHaveCount(2);
+    await expect(page.locator('.bisclet-actions')).toBeHidden();
+    await expect(page.locator('[data-bisclet-save]')).toBeVisible();
+    expect(await page.evaluate(() => Bisclet.getState().categories)).toEqual({ necessary: true, analytics: false, marketing: false });
+    expect(await page.evaluate(() => adsStarts)).toBe(0);
+    await page.locator('[data-bisclet-category=analytics]').uncheck();
+    await page.locator('[data-bisclet-category=marketing]').uncheck();
+    await page.getByRole('button', { name: 'Сохранить выбор', exact: true }).click();
     await expect(page.locator('#bisclet')).toBeHidden();
+    await page.getByRole('button', { name: 'Настройки cookie', exact: true }).click();
+    await expect(page.locator('[data-bisclet-category]:checked')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Закрыть настройки' }).click();
     await page.getByRole('link', { name: 'Другая страница' }).click();
     await expect(page.locator('#bisclet')).toBeHidden();
     expect(calls).toHaveLength(0);
 });
+test('allow all reflects the receipt on the controls and a panel already open in another tab', async ({ page, context }) => {
+    await visit(page);
+    await page.locator('[data-bisclet-deny]').click();
+    await expect(page.locator('#bisclet')).toBeHidden();
+    await page.locator('[data-bisclet-open]').click();
+    await expect(page.locator('.bisclet-actions')).toBeHidden();
+    await expect(page.locator('[data-bisclet-save]')).toBeHidden();
+    const other = await context.newPage();
+    await visit(other);
+    await other.locator('[data-bisclet-open]').click();
+    await expect(other.locator('[data-bisclet-category]:checked')).toHaveCount(0);
+
+    await page.locator('[data-bisclet-category=analytics]').check();
+    await page.locator('[data-bisclet-category=marketing]').check();
+    await expect(page.locator('[data-bisclet-save]')).toBeVisible();
+    await page.locator('[data-bisclet-save]').click();
+    await expect(page.locator('#bisclet')).toBeHidden();
+    await expect(page.locator('[data-bisclet-category]:checked')).toHaveCount(2);
+    await expect(other.locator('#bisclet-details')).toBeVisible();
+    await expect(other.locator('[data-bisclet-category]:checked')).toHaveCount(2);
+    await expect(other.locator('.bisclet-status')).toContainText('Необходимые, Аналитика, Маркетинг');
+
+    await page.reload();
+    await page.locator('[data-bisclet-open]').click();
+    await expect(page.locator('[data-bisclet-category]:checked')).toHaveCount(2);
+    await page.locator('[data-bisclet-category=marketing]').uncheck();
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expect(page.locator('[data-bisclet-category=marketing]')).not.toBeChecked();
+});
+
 test('partial permission waits for journal, loads once and persists', async ({ page }) => {
     const calls = await visit(page);
     let release;
@@ -52,6 +98,9 @@ test('partial permission waits for journal, loads once and persists', async ({ p
     await page.reload(); await page.waitForFunction(() => !!window.Bisclet);
     await expect.poll(() => calls.length).toBe(2);
     await expect(page.locator('#bisclet')).toBeHidden();
+    await page.getByRole('button', { name: 'Настройки cookie', exact: true }).click();
+    await expect(page.locator('[data-bisclet-category=analytics]')).toBeChecked();
+    await expect(page.locator('[data-bisclet-category=marketing]')).not.toBeChecked();
 });
 test('offline grant stays blocked; offline refusal persists immediately and retries at most twice', async ({ page }) => {
     await page.clock.install();
@@ -167,12 +216,52 @@ test('mobile controls fit the viewport and keyboard opens and closes settings', 
     await page.getByRole('button', { name: 'Настройки cookie', exact: true }).focus(); await page.keyboard.press('Enter');
     await expect(page.locator('#bisclet')).toBeVisible();
 });
-test('unconfigured documents block permission without a journal request', async ({ page }) => {
-    const calls = await visit(page, { query: '?nodocs=1' }); let journalCalls = 0;
+test('unconfigured documents allow analytics from banner and still block marketing', async ({ page }) => {
+    const calls = await visit(page, { query: '?nodocs=1' });
+    await page.getByRole('button', { name: 'Настроить', exact: true }).click();
+    await expect(page.locator('[data-bisclet-category=analytics]')).toBeEnabled();
+    await expect(page.locator('[data-bisclet-category=analytics]')).toBeChecked();
+    await expect(page.locator('[data-bisclet-category=marketing]')).toBeDisabled();
+    await expect(page.locator('[data-bisclet-category=marketing]')).not.toBeChecked();
+    await page.getByRole('button', { name: 'Сохранить выбор', exact: true }).click();
+    await expect(page.locator('#bisclet')).toBeHidden();
+    await expect.poll(() => calls.length).toBe(1);
+    expect(await page.evaluate(() => Bisclet.getState().categories)).toEqual({ necessary: true, analytics: true, marketing: false });
+    expect(await page.evaluate(() => adsStarts)).toBe(0);
+});
+test('unconfigured documents block marketing-only permission without a journal request', async ({ page }) => {
+    const calls = await visit(page, { query: '?nodocs=1&onlymarketing=1' }); let journalCalls = 0;
     await page.route('**/decision', route => { journalCalls++; return route.continue(); });
     await page.getByRole('button', { name: 'Разрешить все', exact: true }).click();
-    await expect(page.locator('.bisclet-status')).toContainText('Документы ещё не настроены');
+    await expect(page.locator('.bisclet-status')).toContainText('Сейчас можно сохранить только необходимые cookie.');
     expect(journalCalls).toBe(0); expect(calls).toHaveLength(0); expect(await page.evaluate(() => adsStarts)).toBe(0);
+});
+test('other analytics category works without Metrica counter or vendor list', async ({ page }) => {
+    const calls = await visit(page, {
+        query: '?otheranalytics=1&nodocs=1',
+        before: () => { window.bridge = {}; window.wp_set_consent = (key, value) => { window.bridge[key] = value; }; }
+    });
+    await page.getByRole('button', { name: 'Настроить', exact: true }).click();
+    await expect(page.locator('[data-bisclet-category]')).toHaveCount(1);
+    await expect(page.locator('[data-bisclet-category=analytics]')).toBeEnabled();
+    await expect(page.locator('#bisclet-details ul')).toHaveCount(0);
+    await expect(page.locator('#bisclet-details')).not.toContainText('Яндекс Метрика');
+    await page.getByRole('button', { name: 'Сохранить выбор', exact: true }).click();
+    await expect(page.locator('#bisclet')).toBeHidden();
+    expect(calls).toHaveLength(0);
+    expect(await page.evaluate(() => Bisclet.getState().categories.analytics)).toBe(true);
+    expect(await page.evaluate(() => bridge.statistics)).toBe('allow');
+    await page.getByRole('button', { name: 'Настройки cookie', exact: true }).click();
+    await expect(page.locator('.bisclet-actions')).toBeHidden();
+    await expect(page.locator('[data-bisclet-save]')).toBeHidden();
+    await expect(page.locator('[data-bisclet-revoke]')).toBeVisible();
+    await page.locator('[data-bisclet-category=analytics]').uncheck();
+    await expect(page.locator('[data-bisclet-save]')).toBeVisible();
+    await page.locator('[data-bisclet-category=analytics]').check();
+    await expect(page.locator('[data-bisclet-save]')).toBeHidden();
+    await expect(page.locator('.bisclet-status')).not.toContainText('Дополнительные сервисы выключены');
+    await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Отозвать разрешение', exact: true }).click()]);
+    expect(await page.evaluate(() => Bisclet.getState().categories.analytics)).toBe(false);
 });
 test('preview controls never change storage or load services', async ({ page }) => {
     const calls = await visit(page, { query: '?preview=1' }); let journalCalls = 0;
@@ -314,7 +403,9 @@ test('the consent bridge only allows categories supported by the visitor choice'
     await expect(page.locator('#bisclet')).toBeHidden();
     expect(await page.evaluate(() => bridge)).toEqual(denied);
     await page.locator('[data-bisclet-open]').click();
-    await page.locator('[data-bisclet-allow]').click();
+    await page.locator('[data-bisclet-category=analytics]').check();
+    await page.locator('[data-bisclet-category=marketing]').check();
+    await page.locator('[data-bisclet-save]').click();
     await expect(page.locator('#bisclet')).toBeHidden();
     expect(await page.evaluate(() => bridge)).toEqual({...denied, statistics: 'allow', 'statistics-anonymous': 'allow', marketing: 'allow'});
 });

@@ -3,6 +3,8 @@ defined('ABSPATH') || exit;
 
 final class Bisclet {
     private static bool $preview = false;
+    private static bool $settings_button_rendered = false;
+    private static ?array $reader_choice = null;
 
     public static function boot(): void {
         if (get_option('bisclet_schema') !== BISCLET_VERSION) {
@@ -14,8 +16,10 @@ final class Bisclet {
         add_action('rest_api_init', array('Bisclet_Journal', 'routes'));
         add_action('bisclet_cleanup', array('Bisclet_Journal', 'cleanup'));
         add_action('template_redirect', array(__CLASS__, 'prepare_preview'), 0);
+        add_action('template_redirect', array(__CLASS__, 'prepare_reader_choice'), 1);
         add_action('wp_enqueue_scripts', array(__CLASS__, 'assets'), 1);
         add_action('wp_footer', array(__CLASS__, 'markup'), 5);
+        add_action('wp_footer', array(__CLASS__, 'footer_button'), 99);
         add_shortcode('bisclet_settings', array(__CLASS__, 'shortcode'));
         if (is_admin()) { Bisclet_Admin::boot(); }
     }
@@ -27,7 +31,7 @@ final class Bisclet {
             'notice_revision' => '1', 'policy_revision' => '1',
             'policy_url' => '', 'consent_url' => '', 'policy_text' => '', 'consent_text' => '',
             'days' => 180, 'retention' => 365, 'color' => '#25634a', 'position' => 'bottom',
-            'counter' => '', 'track_links' => false, 'clickmap' => false,
+            'counter' => '', 'track_links' => false, 'clickmap' => false, 'other_analytics' => false,
         );
     }
 
@@ -52,6 +56,13 @@ final class Bisclet {
                 'cookies' => array('_ym_*', 'yabs-sid'), 'storage' => array('_ym*'),
                 'revision' => '1', 'stop' => 'destruct + reload',
                 'config' => array('counter' => (string) $s['counter'], 'clickmap' => (bool) $s['clickmap'], 'trackLinks' => (bool) $s['track_links']),
+            );
+        }
+        if (!empty($s['other_analytics'])) {
+            $services['analytics'] = array(
+                'id' => 'analytics', 'name' => __('Other analytics', 'bisclet'), 'category' => 'analytics',
+                'purpose' => __('Site traffic statistics', 'bisclet'),
+                'revision' => '1', 'stop' => 'reload',
             );
         }
         // Only trusted PHP integrations register services; no arbitrary JavaScript setting.
@@ -93,6 +104,23 @@ final class Bisclet {
         return $s['policy_url'] && $s['consent_url'] && $s['policy_url'] !== $s['consent_url'] && trim($s['policy_text']) !== '' && trim($s['consent_text']) !== '';
     }
 
+    public static function category_meta(): array {
+        return array(
+            'analytics' => array(
+                'label' => __('Analytics', 'bisclet'),
+                'description' => __('Site traffic statistics', 'bisclet'),
+            ),
+            'marketing' => array(
+                'label' => __('Marketing', 'bisclet'),
+                'description' => __('Advertising measurement', 'bisclet'),
+            ),
+        );
+    }
+
+    public static function category_ready(string $category): bool {
+        return $category === 'analytics' || ($category === 'marketing' && self::documents_ready());
+    }
+
     public static function messages(): array {
         return array(
             'unconfirmed' => __('Your latest choice has not been confirmed. Check the categories and save again.', 'bisclet'),
@@ -100,10 +128,13 @@ final class Bisclet {
             'recordFailed' => __('Your choice could not be recorded.', 'bisclet'),
             'noReceipt' => __('The server did not confirm your choice.', 'bisclet'),
             'preview' => __('Preview mode: choices are not saved and services are not started.', 'bisclet'),
-            'documentsMissing' => __('The documents are not ready yet. Optional services are off.', 'bisclet'),
+            'documentsMissing' => __('Only essential cookies can be saved right now.', 'bisclet'),
             'saving' => __('Saving your choice…', 'bisclet'),
-            'savingRefusal' => __('Optional services are off. Saving your choice…', 'bisclet'),
+            'savingRefusal' => __('Only essential cookies are allowed. Saving your choice…', 'bisclet'),
             'saved' => __('Your choice has been saved.', 'bisclet'),
+            'essentialOnly' => __('Only essential cookies are allowed.', 'bisclet'),
+            /* translators: %s: comma-separated names of the allowed cookie categories. */
+            'allowedCategories' => __('Allowed cookie categories — %s.', 'bisclet'),
             'pageOnly' => __('Your choice applies to this page. Your browser blocked storage.', 'bisclet'),
             /* translators: %s: reason the server could not record the choice. */
             'grantFailed' => __('Your new permission has not taken effect. %s Try again when the connection is restored.', 'bisclet'),
@@ -137,17 +168,51 @@ final class Bisclet {
         self::$preview = true;
     }
 
+    public static function prepare_reader_choice(): void {
+        if (!isset($_COOKIE[Bisclet_Entry::cookie_name()])) { return; }
+        self::$reader_choice = Bisclet_Entry::browser_seed();
+        if (self::$reader_choice !== null) {
+            if (!defined('DONOTCACHEPAGE')) { define('DONOTCACHEPAGE', true); }
+            nocache_headers();
+            header('Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0');
+            header('Vary: Cookie', false);
+        }
+    }
+
     public static function assets(): void {
         if (is_feed() || is_trackback()) { return; }
         wp_enqueue_style('bisclet', plugins_url('assets/consent.css', BISCLET_FILE), array(), BISCLET_VERSION);
         wp_enqueue_script('bisclet', plugins_url('assets/consent.js', BISCLET_FILE), array(), BISCLET_VERSION, array('in_footer' => true, 'strategy' => 'defer'));
-        // Public HTML is cacheable. The signed administrator preview sends no-cache headers.
-        wp_add_inline_script('bisclet', 'window.BiscletConfig=' . wp_json_encode(self::config(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';', 'before');
+        $config = self::config();
+        $config['choiceCookie'] = Bisclet_Entry::cookie_name();
+        $config['readerRequired'] = (bool) apply_filters('bisclet_server_choice_required', false);
+        $config['readerChoice'] = self::$reader_choice;
+        wp_add_inline_script('bisclet', 'window.BiscletConfig=' . wp_json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';', 'before');
         do_action('bisclet_enqueue_adapters');
     }
 
     public static function shortcode(): string {
-        return '<button type="button" class="bisclet-open" data-bisclet-open>' . esc_html__('Cookie settings', 'bisclet') . '</button>';
+        return self::settings_button();
+    }
+
+    /** The reader integration can supply a GET form that also works without JavaScript. */
+    public static function settings_button(bool $block = false): string {
+        $form = apply_filters('bisclet_settings_form', null);
+        if ($form && self::$settings_button_rendered) { return ''; }
+        self::$settings_button_rendered = true;
+        $wrapper = $block ? get_block_wrapper_attributes(array('class' => 'wp-block-button')) : 'class="wp-block-button"';
+        $button = 'class="wp-block-button__link wp-element-button bisclet-open" data-bisclet-open';
+        if ($form) {
+            return '<form ' . $wrapper . ' method="get" action="' . esc_url($form['action']) . '"><button type="submit" '
+                . $button . ' name="' . esc_attr($form['name']) . '" value="' . esc_attr($form['value']) . '">'
+                . esc_html($form['label']) . '</button></form>';
+        }
+        return '<div ' . $wrapper . '><button type="button" ' . $button . '>' . esc_html__('Cookie settings', 'bisclet') . '</button></div>';
+    }
+
+    public static function footer_button(): void {
+        if (is_feed() || is_trackback() || self::$settings_button_rendered) { return; }
+        echo '<div class="bisclet-footer">' . self::settings_button() . '</div>';
     }
 
     public static function markup(): void {
@@ -160,15 +225,18 @@ final class Bisclet {
                 <p><?php echo esc_html($s['text']); ?></p>
                 <div id="bisclet-details" hidden>
                     <div class="bisclet-category"><label><input type="checkbox" checked disabled> <strong><?php esc_html_e('Essential', 'bisclet'); ?></strong></label><p><?php esc_html_e('These cookies keep the site running, let you sign in, and remember your choice. They are always on.', 'bisclet'); ?></p></div>
-                    <?php foreach (array('analytics' => __('Analytics', 'bisclet'), 'marketing' => __('Marketing', 'bisclet')) as $category => $label) :
+                    <?php foreach (self::category_meta() as $category => $meta) :
                         $members = array_filter($services, static fn($item) => $item['category'] === $category);
                         if (!$members) { continue; } ?>
-                        <div class="bisclet-category"><label><input type="checkbox" data-bisclet-category="<?php echo esc_attr($category); ?>"> <strong><?php echo esc_html($label); ?></strong></label>
-                            <ul><?php foreach ($members as $service) : ?><li><strong><?php echo esc_html($service['name']); ?></strong> — <?php echo esc_html($service['purpose']); ?></li><?php endforeach; ?></ul>
+                        <div class="bisclet-category"><label><input type="checkbox" data-bisclet-category="<?php echo esc_attr($category); ?>"> <strong><?php echo esc_html($meta['label']); ?></strong></label>
+                            <p><?php echo esc_html($meta['description']); ?></p>
                         </div>
                     <?php endforeach; ?>
-                    <button type="button" data-bisclet-save><?php esc_html_e('Save choices', 'bisclet'); ?></button>
-                    <button type="button" data-bisclet-revoke><?php esc_html_e('Withdraw consent', 'bisclet'); ?></button>
+                    <div class="bisclet-detail-actions">
+                        <button type="button" class="bisclet-primary" data-bisclet-save><?php esc_html_e('Save choices', 'bisclet'); ?></button>
+                        <button type="button" data-bisclet-revoke><?php esc_html_e('Withdraw consent', 'bisclet'); ?></button>
+                        <?php if (!self::$preview) { do_action('bisclet_settings_actions'); } ?>
+                    </div>
                 </div>
                 <div class="bisclet-actions"><button type="button" data-bisclet-deny><?php esc_html_e('Essential only', 'bisclet'); ?></button><button type="button" data-bisclet-customize aria-controls="bisclet-details" aria-expanded="false"><?php esc_html_e('Customize', 'bisclet'); ?></button><button type="button" class="bisclet-primary" data-bisclet-allow><?php esc_html_e('Allow all', 'bisclet'); ?></button></div>
                 <div class="bisclet-documents">
@@ -178,7 +246,6 @@ final class Bisclet {
                 <p class="bisclet-status" role="status" aria-live="polite"></p>
             </section>
         </div>
-        <div class="bisclet-footer"><?php echo wp_kses(self::shortcode(), array('button' => array('type' => true, 'class' => true, 'data-bisclet-open' => true))); ?></div>
         <?php
     }
 }

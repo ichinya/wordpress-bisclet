@@ -131,7 +131,7 @@ final class Bisclet_Journal {
                 return new WP_Error('bisclet_category', __('This category is not in use.', 'bisclet'), array('status' => 400));
             }
         }
-        if (($categories['analytics'] || $categories['marketing']) && !Bisclet::documents_ready()) {
+        if ($categories['marketing'] && !Bisclet::documents_ready()) {
             return new WP_Error('bisclet_documents', __('The administrator has not configured the documents yet.', 'bisclet'), array('status' => 503));
         }
         $snapshots = $wpdb->prefix . 'bisclet_conditions';
@@ -170,7 +170,12 @@ final class Bisclet_Journal {
     }
 
     private static function receipt(array $data, int $expiry): WP_REST_Response {
-        $response = new WP_REST_Response(array('event_id' => $data['event_id'], 'revision' => $data['revision'], 'expires_at' => $expiry, 'recorded' => true), 200);
+        $receipt = array('event_id' => $data['event_id'], 'revision' => $data['revision'], 'expires_at' => $expiry, 'recorded' => true);
+        if ($expiry > time()
+            && $data['revision'] === Bisclet::revision(Bisclet::conditions())) {
+            $receipt['choice_token'] = Bisclet_Entry::token($data, $expiry);
+        }
+        $response = new WP_REST_Response($receipt, 200);
         $response->header('Cache-Control', 'no-store, private');
         return $response;
     }

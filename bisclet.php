@@ -17,6 +17,7 @@ defined('ABSPATH') || exit;
 define('BISCLET_VERSION', '0.1.4');
 define('BISCLET_FILE', __FILE__);
 require_once __DIR__ . '/includes/class-bisclet.php';
+require_once __DIR__ . '/includes/class-bisclet-entry.php';
 require_once __DIR__ . '/includes/class-bisclet-journal.php';
 require_once __DIR__ . '/includes/class-bisclet-admin.php';
 register_activation_hook(__FILE__, array('Bisclet_Journal', 'install'));

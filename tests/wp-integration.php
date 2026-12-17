@@ -61,7 +61,19 @@ try {
     check(Bisclet::revision($new) !== $snapshot && Bisclet::consent_revision($new) === $semantic, 'cosmetic edit changes evidence, preserves existing choice');
     $settings['track_links'] = true; check(Bisclet::consent_revision(Bisclet::conditions()) !== $semantic, 'service configuration invalidates choice');
     $bad = decision(); $bad['categories']['marketing'] = true; check(is_wp_error(Bisclet_Journal::record(request($bad))), 'unused marketing category rejected');
-    $settings['policy_text'] = ''; check(is_wp_error(Bisclet_Journal::record(request(decision()))), 'missing document blocks grants');
+    $settings['policy_text'] = '';
+    check(Bisclet_Journal::record(request(decision())) instanceof WP_REST_Response, 'analytics can be granted without policy documents');
+    $ads_filter = static function (array $services): array {
+        $services['ads'] = array('id' => 'ads', 'name' => 'Ads', 'category' => 'marketing', 'purpose' => 'Ads', 'revision' => '1', 'stop' => 'reload');
+        return $services;
+    };
+    add_filter('bisclet_services', $ads_filter);
+    $mkt = decision(); $mkt['categories']['analytics'] = false; $mkt['categories']['marketing'] = true; $mkt['revision'] = Bisclet::revision(Bisclet::conditions());
+    check(is_wp_error(Bisclet_Journal::record(request($mkt))), 'missing document still blocks marketing grants');
+    remove_filter('bisclet_services', $ads_filter);
+    $settings['counter'] = ''; $settings['other_analytics'] = true;
+    check(isset(Bisclet::services()['analytics']) && Bisclet_Journal::record(request(decision())) instanceof WP_REST_Response, 'other analytics toggle works without Metrica counter');
+    $settings['counter'] = '12345678'; $settings['other_analytics'] = false;
     $deny = decision(); $deny['action'] = 'deny'; $deny['categories']['analytics'] = false;
     check(Bisclet_Journal::record(request($deny)) instanceof WP_REST_Response, 'denial records without documents');
     $settings['policy_text'] = 'Restored policy';
@@ -72,8 +84,9 @@ try {
     $snap = $wpdb->get_var($wpdb->prepare("SELECT snapshot FROM {$wpdb->prefix}bisclet_conditions WHERE revision=%s", $d['revision']));
     check(json_decode($snap, true)['consent_text'] === 'Test consent', 'immutable full document snapshot retained');
     check(Bisclet_Admin::csv_cell('=HYPERLINK("x")')[0] === "'", 'CSV formula injection escaped');
-    $sanitized = Bisclet_Admin::sanitize(array('counter' => '001', 'days' => 999999, 'policy_url' => 'javascript:alert(1)'));
-    check($sanitized['counter'] === $settings['counter'] && $sanitized['days'] === 730 && $sanitized['policy_url'] === '', 'settings sanitized and invalid counter preserved');
+    $sanitized = Bisclet_Admin::sanitize(array('counter' => '001', 'days' => 999999, 'policy_url' => 'javascript:alert(1)', 'other_analytics' => '1'));
+    check($sanitized['counter'] === $settings['counter'] && $sanitized['days'] === 730 && $sanitized['policy_url'] === '' && $sanitized['other_analytics'] === true, 'settings sanitized and invalid counter preserved');
+    check(Bisclet_Admin::sanitize(array('counter' => ''))['other_analytics'] === false, 'unchecked other analytics clears cleanly on services tab');
     $wpdb->query("UPDATE {$wpdb->prefix}bisclet_events SET server_timestamp='2000-01-01 00:00:00'");
     $wpdb->query("UPDATE {$wpdb->prefix}bisclet_conditions SET created_at='2000-01-01 00:00:00'");
     check(count(Bisclet_Journal::page($d['consent_id'], 1)) === 1, 'journal page populated before retention cleanup');
