@@ -31,12 +31,23 @@ final class Bisclet {
             'notice_revision' => '1', 'policy_revision' => '1',
             'policy_url' => '', 'consent_url' => '', 'policy_text' => '', 'consent_text' => '',
             'days' => 180, 'retention' => 365, 'color' => '#25634a', 'position' => 'bottom',
-            'counter' => '', 'track_links' => false, 'clickmap' => false, 'other_analytics' => false,
+            'counter' => '', 'metrica_notice' => false, 'track_links' => false, 'clickmap' => false, 'other_analytics' => false,
         );
     }
 
     public static function settings(): array {
         return array_merge(self::defaults(), (array) get_option('bisclet_settings', array()));
+    }
+
+    public static function notice_enabled(): bool {
+        return defined('BISCLET_METRICA_NOTICE') ? BISCLET_METRICA_NOTICE === true : self::settings()['metrica_notice'] === true;
+    }
+
+    public static function metrica_notice(array $services): bool {
+        if (!self::notice_enabled() || count($services) !== 1 || apply_filters('bisclet_server_choice_required', false)) { return false; }
+        // A local preview can replace the built-in adapter with an inert placeholder.
+        $service = $services['metrica'] ?? $services['metrica_local_preview'] ?? null;
+        return ($service['category'] ?? '') === 'analytics';
     }
 
     public static function services(): array {
@@ -80,12 +91,13 @@ final class Bisclet {
 
     public static function conditions(): array {
         $s = self::settings();
+        $services = self::services();
         return array(
-            'title' => $s['title'], 'text' => $s['text'],
+            'title' => $s['title'], 'text' => self::metrica_notice($services) ? __('We use cookies.', 'bisclet') : $s['text'],
             'notice_revision' => $s['notice_revision'], 'policy_revision' => $s['policy_revision'],
             'policy_url' => $s['policy_url'], 'consent_url' => $s['consent_url'],
             'policy_text' => $s['policy_text'], 'consent_text' => $s['consent_text'],
-            'days' => (int) $s['days'], 'locale' => get_locale(), 'services' => self::services(),
+            'days' => (int) $s['days'], 'locale' => get_locale(), 'services' => $services,
         );
     }
 
@@ -151,6 +163,7 @@ final class Bisclet {
         return array(
             'endpoint' => rest_url('bisclet/v1/decision'), 'revision' => self::revision($conditions),
             'consentRevision' => self::consent_revision($conditions),
+            'metricaNotice' => self::metrica_notice($conditions['services']),
             'days' => $conditions['days'], 'locale' => $conditions['locale'],
             'services' => array_values($conditions['services']), 'documentsReady' => (bool) self::documents_ready(),
             'storageKey' => 'bisclet:' . substr(hash('sha256', home_url('/')), 0, 12),
@@ -218,7 +231,14 @@ final class Bisclet {
     public static function markup(): void {
         if (is_feed() || is_trackback()) { return; }
         $s = self::settings(); $services = self::services();
-        ?>
+        if (self::metrica_notice($services)) :
+            $s['text'] = __('We use cookies.', 'bisclet');
+            ?>
+            <aside id="bisclet-notice" class="bisclet bisclet-notice bisclet-<?php echo esc_attr($s['position']); ?>" style="--bisclet-accent:<?php echo esc_attr($s['color']); ?>" aria-label="<?php esc_attr_e('Cookie notice', 'bisclet'); ?>" hidden>
+                <p><?php echo esc_html($s['text']); ?></p>
+                <button type="button" class="bisclet-primary" data-bisclet-dismiss><?php esc_html_e('Got it', 'bisclet'); ?></button>
+            </aside>
+        <?php endif; ?>
         <div id="bisclet" class="bisclet bisclet-<?php echo esc_attr($s['position']); ?>" style="--bisclet-accent:<?php echo esc_attr($s['color']); ?>" hidden>
             <section class="bisclet-panel" role="region" aria-labelledby="bisclet-title">
                 <div class="bisclet-heading"><span class="bisclet-mark" aria-hidden="true">◌</span><h2 id="bisclet-title"><?php echo esc_html($s['title']); ?></h2><button type="button" data-bisclet-close aria-label="<?php esc_attr_e('Close settings', 'bisclet'); ?>">×</button></div>

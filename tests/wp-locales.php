@@ -17,6 +17,9 @@ foreach (array('ru_RU', 'en_US') as $expectedLocale) {
     $ru = 'ru_RU' === $expectedLocale;
     $title = $ru ? 'Настройки cookie' : 'Cookie settings';
     expect_value($title, Bisclet::settings()['title'], 'Banner title in ' . $expectedLocale);
+    $settings['metrica_notice'] = true;
+    expect_value($ru ? 'Мы используем печеньки.' : 'We use cookies.', Bisclet::conditions()['text'], 'Notice in ' . $expectedLocale);
+    unset($settings['metrica_notice']);
     expect_value(true, str_contains(Bisclet::shortcode(), $title), 'Footer button in ' . $expectedLocale);
     expect_value($ru ? 'Выбор сохранён.' : 'Your choice has been saved.', Bisclet::config()['messages']['saved'], 'Browser messages in ' . $expectedLocale);
     expect_value(false, isset(Bisclet_Admin::sanitize(array('retention' => 80))['title']), 'Saving journal options must preserve locale-aware defaults');

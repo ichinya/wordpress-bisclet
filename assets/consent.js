@@ -5,6 +5,10 @@
     const root = document.getElementById('bisclet');
     if (!root) return;
     const key = config.storageKey, queueKey = key + ':pending';
+    const notice = config.metricaNotice === true && !config.readerRequired
+        && document.getElementById('bisclet-notice');
+    const noticeKey = key + ':notice-until';
+    let dismissed = false;
     const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
     const none = () => ({ necessary: true, analytics: false, marketing: false });
     const uuid = () => {
@@ -29,6 +33,17 @@
     queue = Array.isArray(queue) ? queue.filter(x => x && x.event && uuidPattern.test(x.event.event_id) && Number.isInteger(x.attempts) && x.attempts < 3).slice(-10) : [];
     let retryTimer, flushing = false;
     function status(text) { root.querySelector('.bisclet-status').textContent = text; }
+    function updateNotice() {
+        if (!notice) return;
+        const decided = choice && !choice.pending && choice.recorded !== false;
+        notice.hidden = !!decided || !root.hidden || dismissed || read(noticeKey) > Date.now();
+    }
+    function dismissNotice() {
+        notice.hidden = true;
+        dismissed = true;
+        if (!config.preview) write(noticeKey, Date.now() + config.days * 86400000);
+    }
+    if (notice) notice.querySelector('[data-bisclet-dismiss]').addEventListener('click', dismissNotice);
     function readerReceipt() {
         if (!config.choiceCookie) return '';
         try {
@@ -67,6 +82,10 @@
             setBlockCookie(config.days * 86400);
             reloadSafe = blockedByCookie() || !valid(read(key));
         }
+        if (notice && !next.categories.analytics) {
+            setBlockCookie(config.days * 86400);
+            reloadSafe = blockedByCookie() === true;
+        }
         return false;
     }
     function valid(c) {
@@ -82,7 +101,7 @@
     function updateSaveButton() {
         const save = root.querySelector('[data-bisclet-save]');
         if (!save) return;
-        const needsChoice = !choice || choice.pending || choice.recorded === false;
+        const needsChoice = choice ? choice.pending || choice.recorded === false : !notice;
         const changed = needsChoice || Array.from(root.querySelectorAll('[data-bisclet-category]')).some(input => {
             return !input.disabled && input.checked !== !!categories[input.dataset.biscletCategory];
         });
@@ -93,7 +112,7 @@
             const category = input.dataset.biscletCategory;
             const allowed = categoryAllowed(category);
             input.disabled = !allowed;
-            input.checked = allowed && (!choice || categories[category]);
+            input.checked = allowed && ((!choice && !notice) || categories[category]);
         });
         root.querySelector('[data-bisclet-revoke]').hidden = !(categories.analytics || categories.marketing || pendingGrant);
         root.querySelector('.bisclet-actions').hidden = !root.querySelector('#bisclet-details').hidden;
@@ -107,6 +126,7 @@
         return (config.messages.allowedCategories || config.messages.saved).replace('%s', () => names.join(', '));
     }
     function open(details) {
+        if (notice) notice.hidden = true;
         lastFocus = document.activeElement; root.hidden = false;
         root.querySelector('#bisclet-details').hidden = !details;
         root.querySelector('[data-bisclet-customize]').setAttribute('aria-expanded', String(!!details));
@@ -116,7 +136,7 @@
         }
         root.querySelector('[data-bisclet-close]').focus({ preventScroll: true });
     }
-    function close() { root.hidden = true; if (lastFocus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true }); }
+    function close() { root.hidden = true; updateNotice(); if (lastFocus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true }); }
     function cleanup(service) {
         const match = (name, pattern) => pattern.endsWith('*') ? name.startsWith(pattern.slice(0, -1)) : name === pattern;
         const paths = new Set(['/']);
@@ -185,7 +205,9 @@
             }
         }
         if (typeof window.wp_set_consent === 'function') {
-            for (const [name, value] of Object.entries({ functional: true, preferences: false, statistics: categories.analytics, 'statistics-anonymous': categories.analytics, marketing: categories.marketing })) {
+            // A site default is not an explicit grant for other plugins.
+            const statistics = categories.analytics && (!notice || choice?.recorded === true);
+            for (const [name, value] of Object.entries({ functional: true, preferences: false, statistics, 'statistics-anonymous': statistics, marketing: categories.marketing })) {
                 window.wp_set_consent(name, value ? 'allow' : 'deny');
             }
         }
@@ -197,8 +219,14 @@
         timer = setTimeout(() => refresh(), Math.min(2147483647, Math.max(1, choice.expires_at * 1000 - Date.now())));
     }
     function refresh(external = false) {
-        if (config.preview) { choice = null; categories = none(); root.hidden = false; return; }
-        const saved = memoryOnly ? choice : (blockedByCookie() === false ? read(key) : null);
+        if (config.preview) {
+            choice = null; categories = none();
+            if (notice) notice.hidden = dismissed || !root.hidden;
+            else root.hidden = false;
+            return;
+        }
+        const blocked = blockedByCookie();
+        const saved = memoryOnly ? choice : (blocked === false ? read(key) : null);
         if (valid(saved) && (memoryOnly || readerPermits(saved.categories))) {
             const changed = !choice || choice.event_id !== saved.event_id || choice.pending !== saved.pending || choice.recorded !== saved.recorded
                 || categories.analytics !== saved.categories.analytics || categories.marketing !== saved.categories.marketing;
@@ -206,18 +234,28 @@
             choice = saved; sync(saved.categories); armExpiry();
             // Preserve a draft on focus or history navigation unless the saved choice actually changed.
             if (changed) renderCheckmarks();
-            if ((saved.pending || saved.recorded === false) && !pendingGrant) {
+            if (!notice && (saved.pending || saved.recorded === false) && !pendingGrant) {
                 root.hidden = false;
                 status(config.messages.unconfirmed);
             } else if (changed && editing) {
                 status(memoryOnly ? config.messages.pageOnly : choiceSummary());
             } else if (external && !editing && !saved.pending) { root.hidden = true; }
+            updateNotice();
             return;
         }
-        const hadChoice = !!choice; choice = null; generation++; sync(none()); clearTimeout(timer);
+        const hadChoice = !!choice; choice = null; generation++; clearTimeout(timer);
+        const defaults = none();
+        if (notice) {
+            // Preserve a previous refusal even when the version of the notice changes.
+            defaults.analytics = blocked === false && !saved?.pending && saved?.recorded !== false
+                && saved?.categories?.analytics !== false
+                && readerPermits({ analytics: true });
+            updateNotice();
+        }
+        sync(defaults);
         if (hadChoice) { renderCheckmarks(); status(''); }
-        if (hadChoice || saved) emit('consent_expired', { categories: none() });
-        root.hidden = false;
+        if (hadChoice || saved) emit('consent_expired', { categories: { ...defaults } });
+        if (!notice) root.hidden = false;
     }
     async function send(event) {
         const controller = new AbortController();
@@ -279,7 +317,7 @@
         // Persist the restriction BEFORE adapter stop/reload and BEFORE the network.
         // Keep only previously acknowledged permissions and their original
         // expiry while the newly requested choice waits for its own receipt.
-        const interim = reduced.analytics || reduced.marketing ? { ...choice, categories: reduced } : { ...base, categories: reduced };
+        const interim = choice && (reduced.analytics || reduced.marketing) ? { ...choice, categories: reduced } : { ...base, categories: reduced };
         if (grants) interim.pending = true;
         if ((previous.analytics && !next.analytics) || (previous.marketing && !next.marketing) || action === 'revoke') {
             const token = readerReceipt().replace(/\.r[01][01]$/, '');
@@ -383,6 +421,7 @@
     root.addEventListener('change', event => { if (event.target.matches('[data-bisclet-category]')) updateSaveButton(); });
     root.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); close(); } });
     window.addEventListener('storage', event => {
+        if (notice && event.key === noticeKey && read(noticeKey) > Date.now()) notice.hidden = true;
         if (event.key === key || event.key === null) {
             generation++; pendingGrant = 0; memoryOnly = false; refresh(true); scheduleReload();
         }

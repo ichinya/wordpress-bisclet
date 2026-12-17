@@ -87,6 +87,15 @@ try {
     $sanitized = Bisclet_Admin::sanitize(array('counter' => '001', 'days' => 999999, 'policy_url' => 'javascript:alert(1)', 'other_analytics' => '1'));
     check($sanitized['counter'] === $settings['counter'] && $sanitized['days'] === 730 && $sanitized['policy_url'] === '' && $sanitized['other_analytics'] === true, 'settings sanitized and invalid counter preserved');
     check(Bisclet_Admin::sanitize(array('counter' => ''))['other_analytics'] === false, 'unchecked other analytics clears cleanly on services tab');
+    check(!Bisclet::config()['metricaNotice'], 'Metrica requires a choice by default');
+    $prior = Bisclet::conditions();
+    $settings = Bisclet_Admin::sanitize(array('counter' => $settings['counter'], 'metrica_notice' => '1', 'track_links' => '1'));
+    check(Bisclet::config()['metricaNotice'], 'the administrator can enable the Metrica notice');
+    check(Bisclet::consent_revision($prior) === Bisclet::consent_revision(Bisclet::conditions()), 'notice mode preserves existing choices');
+    check(Bisclet_Admin::sanitize(array('days' => 60))['metrica_notice'], 'editing the banner preserves notice mode');
+    check(!Bisclet_Admin::sanitize(array('counter' => $settings['counter']))['metrica_notice'], 'unchecking notice mode restores the standard banner');
+    $settings['other_analytics'] = true;
+    check(!Bisclet::config()['metricaNotice'], 'other analytics prevent automatic startup');
     $wpdb->query("UPDATE {$wpdb->prefix}bisclet_events SET server_timestamp='2000-01-01 00:00:00'");
     $wpdb->query("UPDATE {$wpdb->prefix}bisclet_conditions SET created_at='2000-01-01 00:00:00'");
     check(count(Bisclet_Journal::page($d['consent_id'], 1)) === 1, 'journal page populated before retention cleanup');

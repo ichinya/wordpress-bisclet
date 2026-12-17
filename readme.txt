@@ -4,11 +4,11 @@ Tags: cookie consent, analytics, privacy, consent log
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.1.4
+Stable tag: 0.1.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Offer cookie choices, store decisions on your site, and load an optional Yandex Metrica counter after consent.
+Offer cookie choices, store decisions on your site, and manage an optional Yandex Metrica counter.
 
 == Description ==
 
@@ -20,11 +20,15 @@ On its own, Bisclet displays only cookie settings. When a compatible version of 
 
 The included integration controls one optional Yandex Metrica counter. Developers can register additional services with the `bisclet_services` filter and `Bisclet.registerAdapter()`. Remove existing copies of a counter from your theme, tag manager or other plugins. Bisclet only controls services registered with it.
 
+= Can I show a short notice for Metrica? =
+
+The Services tab offers a separate setting to start Metrica on page load. It is off by default. It applies only when Metrica is the sole service and a shared entry form is not required. The “Got it” button dismisses the notice for the configured choice lifetime. Dismissal is stored locally and does not record consent or grant permission through the WP Consent API. Visitors can turn off analytics in Cookie settings. Previous refusals remain in effect.
+
 == External services ==
 
 **Yandex Metrica (optional analytics)**
 
-An administrator needs a Yandex Metrica account and counter ID to enable this integration. After a visitor allows analytics and your site acknowledges the decision, their browser loads the counter script from `mc.yandex.ru`. The counter sends visit data to Yandex for traffic measurement. This can include the counter ID, page URL, referrer, IP address, browser and device information, and cookie identifiers. If the administrator enables click maps or link tracking, interaction data is also sent. The built-in adapter disables Webvisor. Check the counter settings in your Yandex account before enabling it. With no counter configured, Bisclet makes no Metrica requests.
+An administrator needs a Yandex Metrica account and counter ID to enable this integration. By default, the browser loads the counter script from `mc.yandex.ru` after the visitor allows analytics and the site acknowledges the decision. In short notice mode the script loads on page entry unless the visitor has disabled analytics. The counter sends visit data to Yandex for traffic measurement. This can include the counter ID, page URL, referrer, IP address, browser and device information, and cookie identifiers. If the administrator enables click maps or link tracking, interaction data is also sent. The built-in adapter disables Webvisor. Check the counter settings in your Yandex account before enabling it. With no counter configured, Bisclet makes no Metrica requests.
 
 * [Yandex Metrica terms](https://yandex.ru/legal/metrica_termsofuse/ru/)
 * [Yandex privacy policy](https://yandex.ru/legal/confidential/ru/)
@@ -57,6 +61,11 @@ Deactivation cancels the scheduled cleanup. The plugin retains its journal and s
 2. The settings panel shows the configured analytics service and the option to withdraw permission.
 
 == Changelog ==
+
+= 0.1.5 =
+* Add an optional short notice for sites that start Metrica on page load. Retain prior refusals and keep dismissal separate from consent.
+* Support a shared entry form with Read With Care, an analytics category for other counters, and simpler cookie settings.
+* Fill missing Russian translations when an older language pack is installed.
 
 = 0.1.4 =
 * Translate the banner, browser messages, admin screens, and REST responses using the WordPress locale. Russian translations are included in the plugin.

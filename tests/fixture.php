@@ -14,8 +14,11 @@ if ($path === '/decision') {
 define('ABSPATH', __DIR__);
 function is_feed() { return false; }
 function is_trackback() { return false; }
-function get_option($key, $default = false) { return $default; }
+function get_option($key, $default = false) {
+    return $key === 'bisclet_settings' && isset($_GET['notice']) ? array('metrica_notice' => true) : $default;
+}
 function apply_filters($name, $value) {
+    if ($name === 'bisclet_server_choice_required') { return isset($_GET['reader']); }
     if ($name === 'bisclet_services') {
         if (isset($_GET['otheranalytics'])) {
             return array('analytics' => array('id' => 'analytics', 'name' => 'Другие счётчики статистики', 'category' => 'analytics', 'purpose' => 'Статистика посещений сайта', 'revision' => '1', 'stop' => 'reload'));
@@ -23,6 +26,7 @@ function apply_filters($name, $value) {
         if (!isset($_GET['onlymarketing'])) {
             $value['metrica'] = array('name' => 'Яндекс Метрика', 'category' => 'analytics', 'purpose' => 'Статистика посещений', 'revision' => '1', 'domains' => array('mc.yandex.ru'), 'cookies' => array('_ym_*'), 'storage' => array('_ym*'), 'config' => array('counter' => '12345678'));
         }
+        if (isset($_GET['single'])) { return $value; }
         $value['ads'] = array('name' => 'Тестовая реклама', 'category' => 'marketing', 'purpose' => 'Рекламные измерения', 'revision' => '1');
     }
     return $value;
@@ -45,5 +49,7 @@ require_once dirname(__DIR__) . '/includes/class-bisclet.php';
 <?php Bisclet::markup(); Bisclet::footer_button(); ?>
 <script>
 window.BiscletConfig={ messages:<?php echo json_encode(Bisclet::messages(), JSON_HEX_TAG); ?>, endpoint:'/decision', revision:'a'.repeat(64), consentRevision:'b'.repeat(64), days:180, locale:'ru_RU', storageKey:'bisclet-test', documentsReady:<?php echo isset($_GET['nodocs']) ? 'false' : 'true'; ?>, preview:<?php echo isset($_GET['preview']) ? 'true' : 'false'; ?>,
+metricaNotice:<?php echo json_encode(Bisclet::metrica_notice(Bisclet::services())); ?>,
+readerRequired:<?php echo json_encode(isset($_GET['reader'])); ?>,
 services:<?php echo json_encode(array_values(Bisclet::services()), JSON_UNESCAPED_UNICODE); ?> };
 </script><script src="/assets/consent.js" defer></script></html>

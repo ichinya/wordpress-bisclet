@@ -22,6 +22,68 @@ async function allowAnalytics(page) {
     await page.locator('[data-bisclet-category=marketing]').uncheck();
     await page.getByRole('button', { name: 'Сохранить выбор', exact: true }).click();
 }
+test('Metrica notice starts the counter without recording consent and allows withdrawal', async ({ page }) => {
+    let posts = 0;
+    page.on('request', request => { if (request.url().endsWith('/decision')) posts++; });
+    const calls = await visit(page, { query: '?single&notice&nodocs', before: () => {
+        window.bridge = {};
+        window.wp_set_consent = (key, value) => { window.bridge[key] = value; };
+    } });
+    const notice = page.locator('#bisclet-notice');
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText('Мы используем печеньки.');
+    await expect(page.locator('#bisclet')).toBeHidden();
+    await expect.poll(() => calls.length).toBe(1);
+    expect(await page.evaluate(() => bridge.statistics)).toBe('deny');
+    await notice.getByRole('button', { name: 'Понятно' }).click();
+    await expect(notice).toBeHidden();
+    await page.reload();
+    await expect.poll(() => calls.length).toBe(2);
+    await expect(notice).toBeHidden();
+    expect(await page.evaluate(() => localStorage.getItem('bisclet-test'))).toBeNull();
+    expect(posts).toBe(0);
+    await page.locator('[data-bisclet-open]').click();
+    await expect(page.locator('[data-bisclet-category=analytics]')).toBeChecked();
+    await page.locator('[data-bisclet-category=analytics]').uncheck();
+    await Promise.all([page.waitForEvent('load'), page.locator('[data-bisclet-save]').click()]);
+    await expect.poll(() => page.evaluate(() => Bisclet.getState().categories.analytics)).toBe(false);
+    await expect(notice).toBeHidden();
+    expect(posts).toBe(1);
+    expect(calls).toHaveLength(2);
+});
+
+test('notice mode preserves old refusals even after a revision change', async ({ page }) => {
+    const calls = await visit(page, { query: '?single' });
+    await page.locator('[data-bisclet-deny]').click();
+    await expect(page.locator('#bisclet')).toBeHidden();
+    await page.evaluate(() => {
+        const saved = JSON.parse(localStorage.getItem('bisclet-test'));
+        saved.consent_revision = 'c'.repeat(64);
+        localStorage.setItem('bisclet-test', JSON.stringify(saved));
+    });
+    await page.goto(url + '?single&notice');
+    await expect(page.locator('#bisclet-notice')).toBeVisible();
+    await page.locator('[data-bisclet-open]').click();
+    await expect(page.locator('[data-bisclet-category=analytics]')).not.toBeChecked();
+    expect(calls).toHaveLength(0);
+});
+
+test('notice preview, pending choices, other services and reader forms never start Metrica automatically', async ({ page }) => {
+    const calls = await visit(page, { query: '?notice&single&preview' });
+    await page.locator('[data-bisclet-dismiss]').click();
+    expect(await page.evaluate(() => localStorage.length)).toBe(0);
+    for (const query of ['?notice', '?notice&otheranalytics', '?notice&single&reader']) {
+        await page.goto(url + query);
+        await expect(page.locator('#bisclet')).toBeVisible();
+        await expect(page.locator('#bisclet-notice')).toHaveCount(0);
+    }
+    await page.evaluate(() => localStorage.setItem('bisclet-test', JSON.stringify({ pending: true })));
+    await page.goto(url + '?notice&single');
+    await expect(page.locator('#bisclet-notice')).toBeVisible();
+    await expect(page.locator('#bisclet')).toBeHidden();
+    expect(calls).toHaveLength(0);
+});
+
 test('new visit, close, scroll, refusal and navigation never load services', async ({ page }) => {
     const calls = await visit(page);
     await expect(page.locator('#bisclet')).toBeVisible();

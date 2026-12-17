@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Bisclet
- * Description: Offer cookie choices, keep a local consent journal, and load optional analytics after the visitor agrees.
- * Version: 0.1.4
+ * Description: Offer cookie choices, keep a local consent journal, and manage Yandex Metrica.
+ * Version: 0.1.5
  * Requires at least: 6.5
  * Requires PHP: 8.0
  * Author: Ichi
@@ -14,7 +14,7 @@
  */
 
 defined('ABSPATH') || exit;
-define('BISCLET_VERSION', '0.1.4');
+define('BISCLET_VERSION', '0.1.5');
 define('BISCLET_FILE', __FILE__);
 require_once __DIR__ . '/includes/class-bisclet.php';
 require_once __DIR__ . '/includes/class-bisclet-entry.php';
@@ -26,4 +26,11 @@ register_deactivation_hook(__FILE__, static function () { wp_clear_scheduled_hoo
 add_action('init', static function () {
     load_plugin_textdomain('bisclet', false, dirname(plugin_basename(BISCLET_FILE)) . '/languages');
 }, 0);
+// WordPress may still have the previous release's language pack installed.
+add_filter('gettext_bisclet', static function ($translation, $text) {
+    if ($translation !== $text || determine_locale() !== 'ru_RU') { return $translation; }
+    static $messages;
+    $messages ??= (require __DIR__ . '/languages/bisclet-ru_RU.l10n.php')['messages'];
+    return $messages[$text] ?? $translation;
+}, 5, 2);
 add_action('plugins_loaded', array('Bisclet', 'boot'));

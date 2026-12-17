@@ -3,6 +3,9 @@
 .bisclet.bisclet-top{bottom:auto;top:22px}
 .bisclet *{box-sizing:border-box}
 .bisclet-panel{background:#fffef9;border:1px solid #d8e2d9;border-radius:18px;padding:24px;box-shadow:0 12px 60px #102c2626;max-height:calc(100dvh - 44px);overflow:auto}
+.bisclet-notice{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;width:fit-content;max-width:calc(100vw - 44px);box-sizing:border-box;padding:12px 14px 12px 20px;background:#fffef9;border:1px solid #d8e2d9;border-radius:16px;box-shadow:0 6px 24px #102c2626}
+.bisclet-notice p{margin:0;overflow-wrap:anywhere}
+.bisclet-notice button{min-height:44px}
 .bisclet-heading{display:flex;align-items:center;gap:10px}
 .bisclet .bisclet-heading h2{font:600 21px/1.3 system-ui,sans-serif;letter-spacing:-.3px;margin:0;flex:1;color:inherit}
 .bisclet-mark{font-size:30px;line-height:1;color:var(--bisclet-accent)}

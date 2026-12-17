@@ -12,7 +12,9 @@ final class Bisclet_Admin {
             /* translators: 1: browser choice lifetime in days, 2: journal retention in days. */
             $privacy = sprintf(__('We store your cookie choice in your browser for %1$d days. The site keeps a random identifier, your category choices, the time, and the version of the terms in its journal for %2$d days. You can change your choice using the “Cookie settings” button.', 'bisclet'), $settings['days'], $settings['retention']);
             if (!empty($settings['counter'])) {
-                $privacy .= ' ' . __('If you allow analytics, your browser connects to Yandex Metrica. The service may receive the page URL, referrer, IP address, browser details, and cookie identifiers to measure site traffic.', 'bisclet');
+                $privacy .= ' ' . (Bisclet::metrica_notice(Bisclet::services())
+                    ? __('Your browser connects to Yandex Metrica when a page opens unless you have disabled analytics. The service may receive the page URL, referrer, IP address, browser details, and cookie identifiers to measure site traffic.', 'bisclet')
+                    : __('If you allow analytics, your browser connects to Yandex Metrica. The service may receive the page URL, referrer, IP address, browser details, and cookie identifiers to measure site traffic.', 'bisclet'));
             }
             if (!empty($settings['other_analytics'])) {
                 $privacy .= ' ' . __('If you allow analytics, the site may load traffic statistics counters configured by the site owner.', 'bisclet');
@@ -50,6 +52,9 @@ final class Bisclet_Admin {
             $counter = is_scalar($input['counter']) ? trim((string) $input['counter']) : '';
             if ($counter === '' || preg_match('/^[1-9][0-9]{0,14}$/D', $counter)) { $out['counter'] = $counter; }
             else { add_settings_error('bisclet', 'counter', __('The counter ID must contain 1 to 15 digits and start with a nonzero digit.', 'bisclet')); }
+            if (!defined('BISCLET_METRICA_NOTICE')) {
+                $out['metrica_notice'] = ($input['metrica_notice'] ?? '') === '1' && $counter !== '' && $counter === $out['counter'];
+            }
             $out['clickmap'] = !empty($input['clickmap']); $out['track_links'] = !empty($input['track_links']);
         }
         if (!$out['title']) { $out['title'] = Bisclet::defaults()['title']; }
@@ -88,7 +93,9 @@ final class Bisclet_Admin {
         if (is_readable($htaccess) && strpos((string) file_get_contents($htaccess, false, null, 0, 131072), 'liliadna_access_test') !== false) {
             echo '<div class="notice notice-warning inline"><p>' . esc_html__('The .htaccess file redirects visitors with the liliadna_access_test cookie to consent-test.html. This happens before WordPress loads and can hide the banner and the plugin’s REST endpoint.', 'bisclet') . '</p></div>';
         }
-        if (!Bisclet::documents_ready()) { echo '<div class="notice notice-info inline"><p>' . esc_html__('Statistics can be allowed from the banner right away. Enter separate URLs and full texts for the privacy policy and consent statement to show them in the banner or enable marketing.', 'bisclet') . '</p></div>'; }
+        if (Bisclet::metrica_notice(Bisclet::services())) {
+            echo '<div class="notice notice-info inline"><p>' . esc_html__('Metrica starts on page load unless the visitor has disabled analytics. “Got it” only dismisses the notice. Visitors can change their choice in Cookie settings.', 'bisclet') . '</p></div>';
+        } elseif (!Bisclet::documents_ready()) { echo '<div class="notice notice-info inline"><p>' . esc_html__('Statistics can be allowed from the banner right away. Enter separate URLs and full texts for the privacy policy and consent statement to show them in the banner or enable marketing.', 'bisclet') . '</p></div>'; }
         echo '<nav class="nav-tab-wrapper">';
         foreach (array('banner' => __('Banner and documents', 'bisclet'), 'services' => __('Services', 'bisclet'), 'journal' => __('Journal', 'bisclet')) as $key => $label) {
             echo '<a class="nav-tab' . ($tab === $key ? ' nav-tab-active' : '') . '" href="' . esc_url(admin_url('options-general.php?page=bisclet&tab=' . $key)) . '">' . esc_html($label) . '</a>';
@@ -107,8 +114,12 @@ final class Bisclet_Admin {
             self::input('notice_revision', __('Banner and consent version', 'bisclet')); self::input('policy_revision', __('Privacy policy version', 'bisclet'));
         } else {
             self::input('counter', __('Metrica counter ID', 'bisclet'));
+            echo '<tr><th>' . esc_html__('Cookie notice', 'bisclet') . '</th><td><label><input type="checkbox" name="bisclet_settings[metrica_notice]" value="1"'
+                . checked(Bisclet::notice_enabled(), true, false) . disabled(defined('BISCLET_METRICA_NOTICE'), true, false) . '> '
+                . esc_html__('Start Metrica on page load and show a short notice instead of asking first', 'bisclet') . '</label>';
+            echo '<p class="description">' . esc_html__('Off by default. Only applies when Metrica is the only service and no shared entry form is required. Previous refusals are respected.', 'bisclet') . '</p></td></tr>';
             foreach (array('clickmap' => __('Click maps', 'bisclet'), 'track_links' => __('Link tracking', 'bisclet')) as $key => $label) {
-                echo '<tr><th>' . esc_html($label) . '</th><td><label><input type="checkbox" name="bisclet_settings[' . esc_attr($key) . ']" value="1"' . checked(Bisclet::settings()[$key], true, false) . '> ' . esc_html__('Enable after the visitor allows analytics', 'bisclet') . '</label></td></tr>';
+                echo '<tr><th>' . esc_html($label) . '</th><td><label><input type="checkbox" name="bisclet_settings[' . esc_attr($key) . ']" value="1"' . checked(Bisclet::settings()[$key], true, false) . '> ' . esc_html__('Enable when Metrica runs', 'bisclet') . '</label></td></tr>';
             }
             echo '<tr><th>' . esc_html__('Other analytics', 'bisclet') . '</th><td><label><input type="checkbox" name="bisclet_settings[other_analytics]" value="1"' . checked(Bisclet::settings()['other_analytics'], true, false) . '> ' . esc_html__('Show the analytics choice in the banner for counters outside this adapter', 'bisclet') . '</label></td></tr>';
         }
